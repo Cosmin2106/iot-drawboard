@@ -54,6 +54,13 @@ void UI::back() {
 
 void UI::lazyDraw() {
     if (current_hw_state_ != old_hw_state_ || change_screens_) {
+        if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
+            if (active_list->size()) {
+                active_list->setCurrentPosition(
+                    current_hw_state_.pot_left_perc * static_cast<int>(active_list->size()) / 100
+                );
+            }
+        }
         active_screen_->draw();
         old_hw_state_ = current_hw_state_;
         change_screens_ = false;
@@ -94,15 +101,15 @@ void UI::draw() {
     portEXIT_CRITICAL(mux_);
 
     if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
-        portENTER_CRITICAL(mux_);
-        if (active_list->size()) {
-            active_list->setCurrentPosition(HWPeripherals::pot_left_perc * static_cast<int>(active_list->size()) / 100);
-        }
-        portEXIT_CRITICAL(mux_);
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             back();
         }
         if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            if (active_list->size()) {
+                active_list->setCurrentPosition(
+                    current_hw_state_.pot_left_perc * static_cast<int>(active_list->size()) / 100
+                );
+            }
             select(active_list->getCurrentPosition());
         }
     }
