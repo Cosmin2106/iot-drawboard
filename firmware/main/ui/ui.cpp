@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "hw_peripherals.h"
+#include "ui/debug_info.h"
 #include "ui/list.h"
 
 UI::TrackedHWState UI::current_hw_state_{};
@@ -34,9 +35,6 @@ void UI::select(const int node_id) {
             if (node.to) {
                 setActiveScreen(*node.to);
             }
-            else if (node.on_select) {
-                node.on_select();
-            }
             return;
         }
     }
@@ -63,15 +61,14 @@ void UI::lazyDraw() {
 }
 
 void UI::addScreen(Canvas& screen, const bool focused,
-                   std::vector<std::tuple<int, Canvas*, Canvas*, std::function<void()>>> screen_nav_map) {
+                   std::vector<std::tuple<int, Canvas*, Canvas*>> screen_nav_map) {
     auto& nodes = ui_graph_[&screen];
     nodes.reserve(nodes.size() + screen_nav_map.size());
-    for (auto& [node_id, from, to, on_select] : screen_nav_map) {
+    for (auto& [node_id, from, to] : screen_nav_map) {
         nodes.push_back({
             .node_id = node_id,
             .from = from,
-            .to = to,
-            .on_select = std::move(on_select)
+            .to = to
         });
     }
 
@@ -107,6 +104,11 @@ void UI::draw() {
         }
         if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
             select(active_list->getCurrentPosition());
+        }
+    }
+    else if (dynamic_cast<UIDebugInfo*>(active_screen_)) {
+        if (!current_hw_state_.trigger_left_pressed && old_hw_state_.trigger_left_pressed) {
+            back();
         }
     }
     lazyDraw();

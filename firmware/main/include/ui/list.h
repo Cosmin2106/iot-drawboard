@@ -13,7 +13,7 @@ class UIList : public Canvas {
     std::vector<std::string> items_;
 
 public:
-    UIList(portMUX_TYPE& mux, bool topbar_on, std::string title = "", std::vector<std::string> items = {});
+    UIList(portMUX_TYPE& mux, std::string title, std::vector<std::string> items = {});
 
     void setCurrentPosition(int pos);
 

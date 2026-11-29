@@ -3,6 +3,7 @@
 #include "hw_peripherals.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "ui/debug_info.h"
 #include "ui/list.h"
 #include "ui/ui.h"
 
@@ -11,7 +12,7 @@ static portMUX_TYPE state_mux = portMUX_INITIALIZER_UNLOCKED;
 static void init_ui() {
     UI::init(state_mux);
 
-    static UIList menu_list(state_mux, true, "MENU", {
+    static UIList menu_list(state_mux, "MENU", {
                                 "Draw Solo",
                                 "Host Session",
                                 "Join Session",
@@ -19,23 +20,17 @@ static void init_ui() {
                                 "Change Brightness",
                                 "Debug Info"
                             });
-    static UIList test1_list(state_mux, true, "TEST 1", {
-                                 "Test Item 1",
-                             });
-    static UIList test2_list(state_mux, true, "TEST 2", {
-                                 "Test Item 2",
-                             });
+    static UIDebugInfo debug_info(state_mux, "DEBUG");
 
     UI::addScreen(menu_list, true, {
-                      {0, nullptr, &test1_list, nullptr},
-                      {1, nullptr, &test2_list, nullptr},
-                      {2, nullptr, nullptr, nullptr},
-                      {3, nullptr, nullptr, nullptr},
-                      {4, nullptr, nullptr, nullptr},
-                      {5, nullptr, nullptr, nullptr}
+                      {0, nullptr, nullptr},
+                      {1, nullptr, nullptr},
+                      {2, nullptr, nullptr},
+                      {3, nullptr, nullptr},
+                      {4, nullptr, nullptr},
+                      {5, nullptr, &debug_info}
                   });
-    UI::addScreen(test1_list, false, {{0, &menu_list, nullptr, nullptr}});
-    UI::addScreen(test2_list, false, {{0, &menu_list, nullptr, nullptr}});
+    UI::addScreen(debug_info, false, {{0, &menu_list, nullptr}});
 }
 
 static void update_inputs_task(void*) {

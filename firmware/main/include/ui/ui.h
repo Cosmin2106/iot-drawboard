@@ -11,7 +11,6 @@ struct UINode {
     int node_id = 0;
     Canvas* from = nullptr;
     Canvas* to = nullptr;
-    std::function<void()> on_select{};
 };
 
 class UI {
@@ -58,7 +57,7 @@ public:
     static void init(portMUX_TYPE& mux);
 
     static void addScreen(Canvas& screen, bool focused,
-                          std::vector<std::tuple<int, Canvas*, Canvas*, std::function<void()>>> screen_nav_map);
+                          std::vector<std::tuple<int, Canvas*, Canvas*>> screen_nav_map);
 
     static void draw();
 };

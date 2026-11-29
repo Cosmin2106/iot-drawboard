@@ -5,12 +5,12 @@
 #include "freertos/FreeRTOS.h"
 
 class Canvas {
-    portMUX_TYPE& mux_;
     bool focused_ = false;
-    bool topbar_on_;
-    std::string title_;
 
 protected:
+    portMUX_TYPE& mux_;
+    bool topbar_on_;
+    std::string title_;
     static constexpr int TopbarHeight = 18;
 
     [[nodiscard]] bool isFocused() const { return focused_; }
