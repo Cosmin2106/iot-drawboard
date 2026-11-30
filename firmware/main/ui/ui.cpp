@@ -94,6 +94,9 @@ void UI::draw() {
         return;
     }
 
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    current_hw_state_.server_state = HWPeripherals::server_state;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     portENTER_CRITICAL(mux_);
     current_hw_state_.trigger_left_pressed = HWPeripherals::trigger_left_pressed;
     current_hw_state_.trigger_right_pressed = HWPeripherals::trigger_right_pressed;

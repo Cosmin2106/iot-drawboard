@@ -18,6 +18,17 @@ class HWPeripherals {
     static max17048_handle_t bat_gauge_;
 
 public:
+    enum ServerState {
+        SERVER_OFF,
+        SERVER_INITIALIZING,
+        SERVER_RUNNING,
+        SERVER_STOPPING,
+        SERVER_ERROR
+    };
+
+    static ServerState server_state;
+    static portMUX_TYPE srv_mux;
+
     static bool trigger_left_pressed;
     static bool trigger_right_pressed;
     static int pot_left_perc;

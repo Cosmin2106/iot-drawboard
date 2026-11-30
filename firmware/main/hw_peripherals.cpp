@@ -14,6 +14,8 @@ adc_oneshot_unit_handle_t HWPeripherals::adc_{};
 adc_channel_t HWPeripherals::channel_ct1_{};
 adc_channel_t HWPeripherals::channel_ct2_{};
 max17048_handle_t HWPeripherals::bat_gauge_{};
+HWPeripherals::ServerState HWPeripherals::server_state = SERVER_OFF;
+portMUX_TYPE HWPeripherals::srv_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool HWPeripherals::trigger_left_pressed{};
 bool HWPeripherals::trigger_right_pressed{};
