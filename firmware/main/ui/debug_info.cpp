@@ -1,7 +1,6 @@
 #include "ui/debug_info.h"
 
 #include <cstdio>
-#include <sstream>
 
 #include "esp_mac.h"
 #include "hw_peripherals.h"
@@ -27,20 +26,43 @@ void UIDebugInfo::draw() {
     u8g2_SetFont(&HWPeripherals::dd, u8g2_font_5x7_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);
 
-    std::stringstream bat_ss, pot_ss, trig_ss;
     portENTER_CRITICAL(mux_);
-    bat_ss << "Battery: " << HWPeripherals::bat_perc_raw << "%  " << HWPeripherals::bat_v << "V";
-    pot_ss << "Pot.: " << HWPeripherals::pot_left_perc << "%  " << HWPeripherals::pot_right_perc << "%";
-    trig_ss << "Triggers: " << (HWPeripherals::trigger_left_pressed ? "DOWN" : "up") << "  "
-        << (HWPeripherals::trigger_right_pressed ? "DOWN" : "up");
+    const float battery_percent = HWPeripherals::bat_perc_raw;
+    const float battery_voltage = HWPeripherals::bat_v;
+    const int left_percent = HWPeripherals::pot_left_perc;
+    const int right_percent = HWPeripherals::pot_right_perc;
+    const bool left_pressed = HWPeripherals::trigger_left_pressed;
+    const bool right_pressed = HWPeripherals::trigger_right_pressed;
     portEXIT_CRITICAL(mux_);
+
+    char battery_text[48];
+    char pot_text[36];
+    char trigger_text[sizeof("Triggers: DOWN  DOWN")];
+    std::snprintf(
+        battery_text,
+        sizeof(battery_text),
+        "Battery: %.6g%%  %.6gV",
+        static_cast<double>(battery_percent), static_cast<double>(battery_voltage)
+    );
+    std::snprintf(
+        pot_text,
+        sizeof(pot_text),
+        "Pot.: %d%%  %d%%",
+        left_percent, right_percent
+    );
+    std::snprintf(
+        trigger_text,
+        sizeof(trigger_text),
+        "Triggers: %s  %s",
+        left_pressed ? "DOWN" : "up", right_pressed ? "DOWN" : "up"
+    );
 
     const int baseline = contentTop() + (10 + u8g2_GetAscent(&HWPeripherals::dd)
         + u8g2_GetDescent(&HWPeripherals::dd)) / 2 + 4;
     u8g2_DrawStr(&HWPeripherals::dd, 4, baseline, mac_addr_str_.c_str());
-    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 10, bat_ss.str().c_str());
-    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 20, pot_ss.str().c_str());
-    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 30, trig_ss.str().c_str());
+    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 10, battery_text);
+    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 20, pot_text);
+    u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 30, trigger_text);
 
     endDraw();
 }

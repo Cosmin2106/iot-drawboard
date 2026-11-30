@@ -1,7 +1,7 @@
 #include "ui/potentiometers_status.h"
 
 #include <algorithm>
-#include <sstream>
+#include <string_view>
 #include <utility>
 
 #include "hw_peripherals.h"
@@ -108,12 +108,18 @@ void UIPotentiometersStatus::draw() {
             contentTop() + ascent,
             CenterYLeft + (ascent + descent) / 2 - std::ranges::count(message_, '\n') * line_height / 2
         );
-        std::istringstream text(message_);
+        std::string_view text(message_);
         std::string line;
 
         u8g2_SetClipWindow(&HWPeripherals::dd, left_edge, contentTop(), right_edge, height);
-        while (y < height && std::getline(text, line)) {
+        while (y < height && !text.empty()) {
+            const auto delimiter = text.find('\n');
+            line.assign(text.substr(0, delimiter));
             u8g2_DrawStr(&HWPeripherals::dd, left_edge, y, line.c_str());
+            if (delimiter == std::string_view::npos) {
+                break;
+            }
+            text.remove_prefix(delimiter + 1);
             y += line_height;
         }
     }
