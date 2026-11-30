@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
+#include "ui/download.h"
 #include "ui/list.h"
 #include "ui/ui.h"
 
@@ -21,17 +22,19 @@ static void init_ui() {
                                 "Change Brightness",
                                 "Debug Info"
                             });
-    static UIBrightnessSetting brightness_setting(state_mux, "BRIGHT.", "Adjust screen\nbrightness");
-    static UIDebugInfo debug_info(state_mux, "DEBUG");
+    static UIDownload download(state_mux);
+    static UIBrightnessSetting brightness_setting(state_mux);
+    static UIDebugInfo debug_info(state_mux);
 
     UI::addScreen(menu_list, true, {
                       {0, nullptr, nullptr},
                       {1, nullptr, nullptr},
                       {2, nullptr, nullptr},
-                      {3, nullptr, nullptr},
+                      {3, nullptr, &download},
                       {4, nullptr, &brightness_setting},
                       {5, nullptr, &debug_info}
                   });
+    UI::addScreen(download, false, {{0, &menu_list, nullptr}});
     UI::addScreen(brightness_setting, false, {{0, &menu_list, nullptr}});
     UI::addScreen(debug_info, false, {{0, &menu_list, nullptr}});
 }

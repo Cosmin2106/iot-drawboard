@@ -1,12 +1,35 @@
 #include "ui/brightness.h"
 
+#include <algorithm>
+
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "nvs_map.h"
 #include "u8g2.h"
 
-UIBrightnessSetting::UIBrightnessSetting(portMUX_TYPE& mux, const std::string& title, const std::string& msg) :
-    UIPotentiometersStatus(mux, title, msg, false, true) {
+static constexpr char StartMessage[] = "Press \"Select\"\nto start";
+static constexpr char FollowupMessage[] = "Adjust screen\nbrightness";
+
+UIBrightnessSetting::UIBrightnessSetting(portMUX_TYPE& mux) :
+    UIPotentiometersStatus(mux, "BRIGHT.", StartMessage, false, true) {
+}
+
+void UIBrightnessSetting::startSetting() {
+    if (setting_active_) {
+        return;
+    }
+    setting_active_ = true;
+    setMessage(FollowupMessage);
+    onChangeRight();
+}
+
+void UIBrightnessSetting::stopSetting() {
+    if (!setting_active_) {
+        return;
+    }
+    saveBrightnessLevel();
+    setting_active_ = false;
+    setMessage(StartMessage);
 }
 
 void UIBrightnessSetting::saveBrightnessLevel() const {
@@ -22,6 +45,10 @@ void UIBrightnessSetting::onChangeLeft() {
 }
 
 void UIBrightnessSetting::onChangeRight() {
+    if (!setting_active_) {
+        return;
+    }
+
     portENTER_CRITICAL(mux_);
     const int right_perc = HWPeripherals::pot_right_perc;
     portEXIT_CRITICAL(mux_);

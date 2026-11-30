@@ -8,6 +8,9 @@ class UIPotentiometersStatus : public Canvas {
     int old_pot_left_perc_ = -1;
     int old_pot_right_perc_ = -1;
 
+protected:
+    void setMessage(const char* message) { message_ = message; }
+
 public:
     UIPotentiometersStatus(portMUX_TYPE& mux, const std::string& title, std::string msg, bool monitor_left,
                            bool monitor_right);

@@ -5,6 +5,7 @@
 #include "hw_peripherals.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
+#include "ui/download.h"
 #include "ui/list.h"
 
 UI::TrackedHWState UI::current_hw_state_{};
@@ -114,10 +115,22 @@ void UI::draw() {
             select(active_list->getCurrentPosition());
         }
     }
+    else if (auto* download = dynamic_cast<UIDownload*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            download->stopServer();
+            back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            download->startServer();
+        }
+    }
     else if (auto* brightness_setting = dynamic_cast<UIBrightnessSetting*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
-            brightness_setting->saveBrightnessLevel();
+            brightness_setting->stopSetting();
             back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            brightness_setting->startSetting();
         }
     }
     else if (dynamic_cast<UIDebugInfo*>(active_screen_)) {

@@ -32,7 +32,7 @@ void HWPeripherals::init(portMUX_TYPE& mux) {
     ESP_ERROR_CHECK(gpio_set_direction(TR1_PIN, GPIO_MODE_INPUT));
     ESP_ERROR_CHECK(gpio_set_direction(TR2_PIN, GPIO_MODE_INPUT));
     ESP_ERROR_CHECK(gpio_set_direction(LED_PIN, GPIO_MODE_OUTPUT));
-    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
 
     adc_unit_t unit_ct1, unit_ct2;
 
@@ -72,6 +72,8 @@ void HWPeripherals::init(portMUX_TYPE& mux) {
     u8g2_InitDisplay(&dd);
     u8g2_SetPowerSave(&dd, 0);
     u8g2_SetContrast(&dd, brightness);
+
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
 }
 
 HWPeripherals& HWPeripherals::instance() {

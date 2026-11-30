@@ -7,8 +7,7 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UIDebugInfo::UIDebugInfo(portMUX_TYPE& mux, const std::string& title) :
-    Canvas(mux, true, title) {
+UIDebugInfo::UIDebugInfo(portMUX_TYPE& mux) : Canvas(mux, true, "DEBUG") {
     uint8_t mac_addr[6];
     if (ESP_OK != esp_read_mac(mac_addr, ESP_MAC_EFUSE_FACTORY)) {
         mac_addr_str_ = "MAC: unavailable";

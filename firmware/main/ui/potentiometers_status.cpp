@@ -90,20 +90,19 @@ void UIPotentiometersStatus::draw() {
     }
 
     if (left_ || right_) {
-        auto* display = &HWPeripherals::dd;
         const int left_edge = left_ ? CenterXLeft + Radius + 1 : 0;
-        const int right_edge = right_ ? CenterXRight - Radius : u8g2_GetDisplayWidth(display);
-        const int height = u8g2_GetDisplayHeight(display);
+        const int right_edge = right_ ? CenterXRight - Radius : u8g2_GetDisplayWidth(&HWPeripherals::dd);
+        const int height = u8g2_GetDisplayHeight(&HWPeripherals::dd);
 
         if (left_ && right_) {
-            u8g2_SetFont(display, u8g2_font_5x7_tr);
+            u8g2_SetFont(&HWPeripherals::dd, u8g2_font_5x7_tr);
         }
         else {
-            u8g2_SetFont(display, u8g2_font_6x13_tr);
+            u8g2_SetFont(&HWPeripherals::dd, u8g2_font_6x13_tr);
         }
 
-        const auto ascent = u8g2_GetAscent(display);
-        const auto descent = u8g2_GetDescent(display);
+        const auto ascent = u8g2_GetAscent(&HWPeripherals::dd);
+        const auto descent = u8g2_GetDescent(&HWPeripherals::dd);
         const int line_height = ascent - descent + 1;
         int y = std::max(
             contentTop() + ascent,
@@ -112,9 +111,9 @@ void UIPotentiometersStatus::draw() {
         std::istringstream text(message_);
         std::string line;
 
-        u8g2_SetClipWindow(display, left_edge, contentTop(), right_edge, height);
+        u8g2_SetClipWindow(&HWPeripherals::dd, left_edge, contentTop(), right_edge, height);
         while (y < height && std::getline(text, line)) {
-            u8g2_DrawStr(display, left_edge, y, line.c_str());
+            u8g2_DrawStr(&HWPeripherals::dd, left_edge, y, line.c_str());
             y += line_height;
         }
     }
