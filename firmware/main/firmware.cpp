@@ -3,6 +3,7 @@
 #include "hw_peripherals.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/list.h"
 #include "ui/ui.h"
@@ -20,6 +21,7 @@ static void init_ui() {
                                 "Change Brightness",
                                 "Debug Info"
                             });
+    static UIBrightnessSetting brightness_setting(state_mux, "BRIGHT.", "Adjust screen\nbrightness");
     static UIDebugInfo debug_info(state_mux, "DEBUG");
 
     UI::addScreen(menu_list, true, {
@@ -27,9 +29,10 @@ static void init_ui() {
                       {1, nullptr, nullptr},
                       {2, nullptr, nullptr},
                       {3, nullptr, nullptr},
-                      {4, nullptr, nullptr},
+                      {4, nullptr, &brightness_setting},
                       {5, nullptr, &debug_info}
                   });
+    UI::addScreen(brightness_setting, false, {{0, &menu_list, nullptr}});
     UI::addScreen(debug_info, false, {{0, &menu_list, nullptr}});
 }
 

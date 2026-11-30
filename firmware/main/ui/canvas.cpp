@@ -41,9 +41,18 @@ void Canvas::beginDraw() const {
         );
         u8g2_DrawHLine(&HWPeripherals::dd, 0, TopbarHeight, u8g2_GetDisplayWidth(&HWPeripherals::dd));
     }
+
+    u8g2_SetClipWindow(
+        &HWPeripherals::dd,
+        0,
+        contentTop(),
+        u8g2_GetDisplayWidth(&HWPeripherals::dd),
+        u8g2_GetDisplayHeight(&HWPeripherals::dd)
+    );
 }
 
 void Canvas::endDraw() const {
+    u8g2_SetMaxClipWindow(&HWPeripherals::dd);
     u8g2_SendBuffer(&HWPeripherals::dd);
 }
 

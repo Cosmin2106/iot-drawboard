@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "hw_peripherals.h"
+#include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/list.h"
 
@@ -111,6 +112,12 @@ void UI::draw() {
                 );
             }
             select(active_list->getCurrentPosition());
+        }
+    }
+    else if (auto* brightness_setting = dynamic_cast<UIBrightnessSetting*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            brightness_setting->saveBrightnessLevel();
+            back();
         }
     }
     else if (dynamic_cast<UIDebugInfo*>(active_screen_)) {

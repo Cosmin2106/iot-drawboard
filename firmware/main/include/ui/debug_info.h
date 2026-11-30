@@ -7,5 +7,6 @@ class UIDebugInfo : public Canvas {
 
 public:
     UIDebugInfo(portMUX_TYPE& mux, const std::string& title);
+
     void draw() override;
 };

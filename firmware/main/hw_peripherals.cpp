@@ -5,6 +5,9 @@
 
 #include "esp_err.h"
 #include "hal_extensions.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+#include "nvs_map.h"
 #include "driver/gpio.h"
 
 adc_oneshot_unit_handle_t HWPeripherals::adc_{};
@@ -57,10 +60,18 @@ void HWPeripherals::init(portMUX_TYPE& mux) {
     bat_gauge_ = max17048_create(i2c_bus, MAX17048_I2C_ADDR_DEFAULT);
     ESP_ERROR_CHECK(bat_gauge_ ? ESP_OK : ESP_FAIL);
 
+    ESP_ERROR_CHECK(nvs_flash_init());
+    uint8_t brightness = 200;
+    nvs_handle_t handle;
+    if (nvs_open(BRIGHTNESS_NAMESPACE, NVS_READONLY, &handle) == ESP_OK) {
+        nvs_get_u8(handle, BRIGHTNESS_KEY, &brightness);
+        nvs_close(handle);
+    }
+
     u8g2_Setup_ssd1315_i2c_128x64_noname_f(&dd, U8G2_R0, hal_u8g2_cb, hal_u8g2_delay);
     u8g2_InitDisplay(&dd);
     u8g2_SetPowerSave(&dd, 0);
-    u8g2_SetContrast(&dd, 200);
+    u8g2_SetContrast(&dd, brightness);
 }
 
 HWPeripherals& HWPeripherals::instance() {

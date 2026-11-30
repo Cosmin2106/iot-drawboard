@@ -31,13 +31,6 @@ void UIList::draw() {
 
     first_visible_item_ = std::clamp(first_visible_item_, position_ - visible_rows + 1, position_);
 
-    u8g2_SetClipWindow(
-        &HWPeripherals::dd,
-        0,
-        contentTop(),
-        u8g2_GetDisplayWidth(&HWPeripherals::dd),
-        u8g2_GetDisplayHeight(&HWPeripherals::dd)
-    );
     u8g2_SetFont(&HWPeripherals::dd, u8g2_font_6x13_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);
 
@@ -60,6 +53,5 @@ void UIList::draw() {
     }
 
     u8g2_SetDrawColor(&HWPeripherals::dd, 1);
-    u8g2_SetMaxClipWindow(&HWPeripherals::dd);
     endDraw();
 }

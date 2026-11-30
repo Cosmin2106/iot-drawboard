@@ -25,13 +25,6 @@ void UIDebugInfo::draw() {
     }
     beginDraw();
 
-    u8g2_SetClipWindow(
-        &HWPeripherals::dd,
-        0,
-        contentTop(),
-        u8g2_GetDisplayWidth(&HWPeripherals::dd),
-        u8g2_GetDisplayHeight(&HWPeripherals::dd)
-    );
     u8g2_SetFont(&HWPeripherals::dd, u8g2_font_5x7_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);
 
@@ -50,6 +43,5 @@ void UIDebugInfo::draw() {
     u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 20, pot_ss.str().c_str());
     u8g2_DrawStr(&HWPeripherals::dd, 4, baseline + 30, trig_ss.str().c_str());
 
-    u8g2_SetMaxClipWindow(&HWPeripherals::dd);
     endDraw();
 }
