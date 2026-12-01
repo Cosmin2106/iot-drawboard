@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "esp_event.h"
+#include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
@@ -24,6 +25,7 @@ using enum HWPeripherals::ServerState;
     } \
 } while (0)
 
+static constexpr uint32_t DownloadTaskStackSize = 8192;
 static constexpr char StartMessage[] = "Press \"Select\"\nto start hotspot";
 static constexpr char LoadingMessage[] = "Loading ...";
 static constexpr char StoppingMessage[] = "Stopping ...";
@@ -31,11 +33,43 @@ static constexpr char StoppingMessage[] = "Stopping ...";
 static std::string SSID;
 static std::string PWD;
 static int err_code = 0;
+static httpd_handle_t server = nullptr;
 
-static bool start_wifi(esp_netif_t*& ap) {
+static esp_err_t http_list_drawings(httpd_req_t* req) {
+    std::string html = R"HTML(
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Drawboard</title>
+    </head>
+    <body>
+        <h1>Download Drawings</h1>
+    </body>
+</html>
+)HTML";
+    return httpd_resp_sendstr(req, html.c_str());
+}
+
+static esp_err_t http_delete_drawing(httpd_req_t* req) {
+    return ESP_OK;
+}
+
+static bool init_server(esp_netif_t*& ap) {
     SRV_ERROR_CHECK(esp_netif_init());
     SRV_ERROR_CHECK(esp_event_loop_create_default());
     ap = esp_netif_create_default_wifi_ap();
+
+    constexpr esp_netif_ip_info_t ip{
+        .ip = {ESP_IP4TOADDR(10, 0, 0, 1)},
+        .netmask = {ESP_IP4TOADDR(255, 255, 255, 0)},
+        .gw = {ESP_IP4TOADDR(10, 0, 0, 1)}
+    };
+    SRV_ERROR_CHECK(esp_netif_dhcps_stop(ap));
+    SRV_ERROR_CHECK(esp_netif_set_ip_info(ap, &ip));
+    SRV_ERROR_CHECK(esp_netif_dhcps_start(ap));
+
     wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
     SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
 
@@ -51,12 +85,24 @@ static bool start_wifi(esp_netif_t*& ap) {
     SRV_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
     SRV_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     SRV_ERROR_CHECK(esp_wifi_start());
+
+    httpd_config_t server_config = HTTPD_DEFAULT_CONFIG();
+    SRV_ERROR_CHECK(httpd_start(&server, &server_config));
+
+    constexpr httpd_uri_t server_routes[] = {
+        {.uri = "/", .method = HTTP_GET, .handler = http_list_drawings, .user_ctx = nullptr},
+        {.uri = "/delete", .method = HTTP_POST, .handler = http_delete_drawing, .user_ctx = nullptr}
+    };
+    for (const auto& route : server_routes) {
+        SRV_ERROR_CHECK(httpd_register_uri_handler(server, &route));
+    }
+
     return true;
 }
 
 static void download_task(void*) {
     esp_netif_t* ap = nullptr;
-    const bool started = start_wifi(ap);
+    const bool started = init_server(ap);
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     const bool stopping = HWPeripherals::server_state == SERVER_STOPPING;
@@ -69,6 +115,8 @@ static void download_task(void*) {
     }
 
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    ESP_ERROR_CHECK(httpd_stop(server));
     esp_err_t err = ESP_OK;
     if (ap) {
         err = esp_wifi_stop();
@@ -103,8 +151,8 @@ void UIDownload::startServer() {
 
     HWPeripherals::server_state = SERVER_INITIALIZING;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
-    draw();
-    if (pdPASS != xTaskCreate(download_task, "download", 8192, nullptr, 2, &dw_task_handle_)) {
+    draw(); // Update intermediate UI text
+    if (pdPASS != xTaskCreate(download_task, "download", DownloadTaskStackSize, nullptr, 2, &dw_task_handle_)) {
         std::abort();
     }
 }
