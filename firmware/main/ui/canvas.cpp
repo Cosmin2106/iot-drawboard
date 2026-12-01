@@ -5,8 +5,7 @@
 
 #include "hw_peripherals.h"
 
-Canvas::Canvas(portMUX_TYPE& mux, const bool topbar_on, std::string title) :
-    mux_(mux), topbar_on_(topbar_on), title_(std::move(title)) {
+Canvas::Canvas(const bool topbar_on, std::string title) : topbar_on_(topbar_on), title_(std::move(title)) {
 }
 
 void Canvas::focus(const bool focused) {
@@ -19,9 +18,9 @@ void Canvas::beginDraw() const {
     u8g2_SetDrawColor(&HWPeripherals::dd, 1);
 
     if (topbar_on_) {
-        portENTER_CRITICAL(mux_);
+        portENTER_CRITICAL(&HWPeripherals::hw_mux);
         const float bat_perc = HWPeripherals::bat_perc_raw;
-        portEXIT_CRITICAL(mux_);
+        portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
         u8g2_SetFont(&HWPeripherals::dd, u8g2_font_9x15B_tr);
         u8g2_DrawStr(

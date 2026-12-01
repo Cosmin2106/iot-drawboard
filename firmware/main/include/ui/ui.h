@@ -32,7 +32,6 @@ class UI {
         }
     } current_hw_state_, old_hw_state_;
 
-    inline static portMUX_TYPE* mux_ = nullptr;
     static std::map<Canvas*, std::vector<UINode>> ui_graph_;
     inline static Canvas* active_screen_ = nullptr;
     static bool change_screens_;
@@ -55,8 +54,6 @@ public:
     UI& operator=(const UI&) = delete;
 
     UI& operator=(UI&&) = delete;
-
-    static void init(portMUX_TYPE& mux);
 
     static void addScreen(Canvas& screen, bool focused,
                           std::vector<std::tuple<int, Canvas*, Canvas*>> screen_nav_map);

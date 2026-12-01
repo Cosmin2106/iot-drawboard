@@ -10,8 +10,6 @@
 #define CT_RAW_100_PCT  50
 
 class HWPeripherals {
-    inline static portMUX_TYPE* state_mux_ = nullptr;
-
     static adc_oneshot_unit_handle_t adc_;
     static adc_channel_t channel_ct1_;
     static adc_channel_t channel_ct2_;
@@ -27,6 +25,8 @@ public:
     };
 
     static ServerState server_state;
+
+    static portMUX_TYPE hw_mux;
     static portMUX_TYPE srv_mux;
 
     static bool trigger_left_pressed;
@@ -47,7 +47,7 @@ public:
 
     HWPeripherals& operator=(HWPeripherals&&) = delete;
 
-    static void init(portMUX_TYPE& mux);
+    static void init();
 
     static HWPeripherals& instance();
 

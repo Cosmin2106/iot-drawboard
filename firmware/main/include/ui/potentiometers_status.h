@@ -12,8 +12,7 @@ protected:
     void setMessage(const char* message) { message_ = message; }
 
 public:
-    UIPotentiometersStatus(portMUX_TYPE& mux, const std::string& title, std::string msg, bool monitor_left,
-                           bool monitor_right);
+    UIPotentiometersStatus(const std::string& title, std::string msg, bool monitor_left, bool monitor_right);
 
     void draw() override;
 

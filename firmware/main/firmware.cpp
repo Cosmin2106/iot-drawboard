@@ -9,12 +9,8 @@
 #include "ui/list.h"
 #include "ui/ui.h"
 
-static portMUX_TYPE state_mux = portMUX_INITIALIZER_UNLOCKED;
-
 static void init_ui() {
-    UI::init(state_mux);
-
-    static UIList menu_list(state_mux, "MENU", {
+    static UIList menu_list("MENU", {
                                 "Draw Solo",
                                 "Host Session",
                                 "Join Session",
@@ -22,9 +18,9 @@ static void init_ui() {
                                 "Change Brightness",
                                 "Debug Info"
                             });
-    static UIDownload download(state_mux);
-    static UIBrightnessSetting brightness_setting(state_mux);
-    static UIDebugInfo debug_info(state_mux);
+    static UIDownload download;
+    static UIBrightnessSetting brightness_setting;
+    static UIDebugInfo debug_info;
 
     UI::addScreen(menu_list, true, {
                       {0, nullptr, nullptr},
@@ -47,7 +43,7 @@ static void update_inputs_task(void*) {
 }
 
 extern "C" void app_main() {
-    HWPeripherals::init(state_mux);
+    HWPeripherals::init();
     init_ui();
 
     if (pdPASS != xTaskCreate(update_inputs_task, "inputs", 4096, nullptr, 1, nullptr)) {

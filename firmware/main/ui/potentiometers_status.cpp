@@ -7,9 +7,9 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UIPotentiometersStatus::UIPotentiometersStatus(portMUX_TYPE& mux, const std::string& title, std::string msg,
-                                               const bool monitor_left, const bool monitor_right) :
-    Canvas(mux, true, title), message_(std::move(msg)), left_(monitor_left), right_(monitor_right) {
+UIPotentiometersStatus::UIPotentiometersStatus(const std::string& title, std::string msg, const bool monitor_left,
+                                               const bool monitor_right) :
+    Canvas(true, title), message_(std::move(msg)), left_(monitor_left), right_(monitor_right) {
 }
 
 void UIPotentiometersStatus::draw() {
@@ -25,10 +25,10 @@ void UIPotentiometersStatus::draw() {
     constexpr int CenterYRight = 45;
     constexpr int ArcStart = 224;
     constexpr int ArcEnd = 160;
-    portENTER_CRITICAL(mux_);
+    portENTER_CRITICAL(&HWPeripherals::hw_mux);
     const int left_perc = HWPeripherals::pot_left_perc;
     const int right_perc = HWPeripherals::pot_right_perc;
-    portEXIT_CRITICAL(mux_);
+    portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
     u8g2_SetFont(&HWPeripherals::dd, u8g2_font_5x7_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);

@@ -6,7 +6,7 @@ class UIDebugInfo : public Canvas {
     std::string mac_addr_str_;
 
 public:
-    explicit UIDebugInfo(portMUX_TYPE& mux);
+    explicit UIDebugInfo();
 
     void draw() override;
 };

@@ -8,7 +8,6 @@ class Canvas {
     bool focused_ = false;
 
 protected:
-    portMUX_TYPE& mux_;
     bool topbar_on_;
     std::string title_;
     static constexpr int TopbarHeight = 18;
@@ -19,7 +18,7 @@ protected:
     void endDraw() const;
 
 public:
-    Canvas(portMUX_TYPE& mux, bool topbar_on, std::string title = "");
+    Canvas(bool topbar_on, std::string title = "");
 
     virtual ~Canvas() = default;
 

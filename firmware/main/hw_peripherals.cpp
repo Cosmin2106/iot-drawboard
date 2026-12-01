@@ -1,7 +1,6 @@
 #include "hw_peripherals.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 #include "esp_err.h"
 #include "hal_extensions.h"
@@ -15,6 +14,8 @@ adc_channel_t HWPeripherals::channel_ct1_{};
 adc_channel_t HWPeripherals::channel_ct2_{};
 max17048_handle_t HWPeripherals::bat_gauge_{};
 HWPeripherals::ServerState HWPeripherals::server_state = SERVER_OFF;
+
+portMUX_TYPE HWPeripherals::hw_mux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE HWPeripherals::srv_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool HWPeripherals::trigger_left_pressed{};
@@ -25,12 +26,7 @@ float HWPeripherals::bat_perc_raw{};
 float HWPeripherals::bat_v{};
 u8g2_t HWPeripherals::dd{};
 
-void HWPeripherals::init(portMUX_TYPE& mux) {
-    if (state_mux_ != nullptr) {
-        std::abort();
-    }
-    state_mux_ = &mux;
-
+void HWPeripherals::init() {
     ESP_ERROR_CHECK(gpio_set_direction(TR1_PIN, GPIO_MODE_INPUT));
     ESP_ERROR_CHECK(gpio_set_direction(TR2_PIN, GPIO_MODE_INPUT));
     ESP_ERROR_CHECK(gpio_set_direction(LED_PIN, GPIO_MODE_OUTPUT));
@@ -98,12 +94,12 @@ void HWPeripherals::updateInputs() {
     const bool battery_read_ok = max17048_get_cell_percent(bat_gauge_, &percentage) == ESP_OK &&
         max17048_get_cell_voltage(bat_gauge_, &voltage) == ESP_OK;
 
-    portENTER_CRITICAL(state_mux_);
+    portENTER_CRITICAL(&hw_mux);
     trigger_left_pressed = left_pressed;
     trigger_right_pressed = right_pressed;
     pot_left_perc = left_percentage;
     pot_right_perc = right_percentage;
     bat_perc_raw = battery_read_ok ? percentage : -1.0f;
     bat_v = battery_read_ok ? voltage : -1.0f;
-    portEXIT_CRITICAL(state_mux_);
+    portEXIT_CRITICAL(&hw_mux);
 }

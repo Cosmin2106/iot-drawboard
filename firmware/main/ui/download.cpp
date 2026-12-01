@@ -39,7 +39,7 @@ static bool start_wifi(esp_netif_t*& ap) {
     wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
     SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
 
-    SSID = "DRAW_" + std::to_string(static_cast<uint16_t>(esp_random()));
+    SSID = "BIDON_" + std::to_string(static_cast<uint16_t>(esp_random()));
     PWD = std::to_string(esp_random());
 
     wifi_config_t wifi_config{};
@@ -91,7 +91,7 @@ static void download_task(void*) {
     vTaskDelete(nullptr);
 }
 
-UIDownload::UIDownload(portMUX_TYPE& hw_mux) : Canvas(hw_mux, true, "DOWNLOAD") {
+UIDownload::UIDownload() : Canvas(true, "DOWNLOAD") {
 }
 
 void UIDownload::startServer() {

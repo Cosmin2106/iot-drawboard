@@ -6,7 +6,7 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UIDebugInfo::UIDebugInfo(portMUX_TYPE& mux) : Canvas(mux, true, "DEBUG") {
+UIDebugInfo::UIDebugInfo() : Canvas(true, "DEBUG") {
     uint8_t mac_addr[6];
     if (ESP_OK != esp_read_mac(mac_addr, ESP_MAC_EFUSE_FACTORY)) {
         mac_addr_str_ = "MAC: unavailable";
@@ -26,14 +26,14 @@ void UIDebugInfo::draw() {
     u8g2_SetFont(&HWPeripherals::dd, u8g2_font_5x7_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);
 
-    portENTER_CRITICAL(mux_);
+    portENTER_CRITICAL(&HWPeripherals::hw_mux);
     const float battery_percent = HWPeripherals::bat_perc_raw;
     const float battery_voltage = HWPeripherals::bat_v;
     const int left_percent = HWPeripherals::pot_left_perc;
     const int right_percent = HWPeripherals::pot_right_perc;
     const bool left_pressed = HWPeripherals::trigger_left_pressed;
     const bool right_pressed = HWPeripherals::trigger_right_pressed;
-    portEXIT_CRITICAL(mux_);
+    portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
     char battery_text[48];
     char pot_text[36];

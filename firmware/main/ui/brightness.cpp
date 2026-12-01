@@ -10,8 +10,8 @@
 static constexpr char StartMessage[] = "Press \"Select\"\nto start";
 static constexpr char FollowupMessage[] = "Adjust screen\nbrightness";
 
-UIBrightnessSetting::UIBrightnessSetting(portMUX_TYPE& mux) :
-    UIPotentiometersStatus(mux, "BRIGHT.", StartMessage, false, true) {
+UIBrightnessSetting::UIBrightnessSetting() :
+    UIPotentiometersStatus("BRIGHT.", StartMessage, false, true) {
 }
 
 void UIBrightnessSetting::startSetting() {
@@ -49,9 +49,9 @@ void UIBrightnessSetting::onChangeRight() {
         return;
     }
 
-    portENTER_CRITICAL(mux_);
+    portENTER_CRITICAL(&HWPeripherals::hw_mux);
     const int right_perc = HWPeripherals::pot_right_perc;
-    portEXIT_CRITICAL(mux_);
+    portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
     brightness_level_ = std::max(1, right_perc * 255 / 100);
     u8g2_SetContrast(&HWPeripherals::dd, brightness_level_);

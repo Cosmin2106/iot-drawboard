@@ -5,8 +5,8 @@
 
 #include "hw_peripherals.h"
 
-UIList::UIList(portMUX_TYPE& mux, std::string title, std::vector<std::string> items) :
-    Canvas(mux, true, std::move(title)), items_(std::move(items)) {
+UIList::UIList(std::string title, std::vector<std::string> items) :
+    Canvas(true, std::move(title)), items_(std::move(items)) {
 }
 
 void UIList::setCurrentPosition(const int pos) {

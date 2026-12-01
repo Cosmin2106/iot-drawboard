@@ -13,10 +13,6 @@ UI::TrackedHWState UI::old_hw_state_{};
 bool UI::change_screens_ = false;
 std::map<Canvas*, std::vector<UINode>> UI::ui_graph_{};
 
-void UI::init(portMUX_TYPE& mux) {
-    mux_ = &mux;
-}
-
 void UI::setActiveScreen(Canvas& screen) {
     if (active_screen_) {
         active_screen_->focus(false);
@@ -97,13 +93,13 @@ void UI::draw() {
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     current_hw_state_.server_state = HWPeripherals::server_state;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
-    portENTER_CRITICAL(mux_);
+    portENTER_CRITICAL(&HWPeripherals::hw_mux);
     current_hw_state_.trigger_left_pressed = HWPeripherals::trigger_left_pressed;
     current_hw_state_.trigger_right_pressed = HWPeripherals::trigger_right_pressed;
     current_hw_state_.pot_left_perc = HWPeripherals::pot_left_perc;
     current_hw_state_.pot_right_perc = HWPeripherals::pot_right_perc;
     current_hw_state_.bat_perc = static_cast<int>(HWPeripherals::bat_perc_raw);
-    portEXIT_CRITICAL(mux_);
+    portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
     if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
