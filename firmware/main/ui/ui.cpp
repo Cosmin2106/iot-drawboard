@@ -3,9 +3,11 @@
 #include <utility>
 
 #include "hw_peripherals.h"
+#include "ui/alert.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
+#include "ui/drawboard.h"
 #include "ui/list.h"
 
 UI::TrackedHWState UI::current_hw_state_{};
@@ -112,6 +114,21 @@ void UI::draw() {
                 );
             }
             select(active_list->getCurrentPosition());
+        }
+    }
+    else if (auto* drawboard = dynamic_cast<UIDrawboard*>(active_screen_)) {
+        if ((current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) ||
+            (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed)) {
+            // TODO: trigger temp save
+            back();
+        }
+    }
+    else if (auto* alert = dynamic_cast<UIAlert*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
+        }
+        if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            current_hw_state_.pot_left_perc <= 50 ? alert->onLeftSelected() : alert->onRightSelected();
         }
     }
     else if (auto* download = dynamic_cast<UIDownload*>(active_screen_)) {

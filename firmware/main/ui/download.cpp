@@ -21,6 +21,7 @@ using enum HWPeripherals::ServerState;
 #define SRV_ERROR_CHECK(x) do { \
     err_code = x; \
     if (err_code != ESP_OK) { \
+        err_line = __LINE__; \
         return false; \
     } \
 } while (0)
@@ -32,6 +33,7 @@ static constexpr char StoppingMessage[] = "Stopping ...";
 
 static std::string SSID;
 static std::string PWD;
+static int err_line = 0;
 static int err_code = 0;
 static httpd_handle_t server = nullptr;
 
@@ -39,14 +41,21 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     std::string html = R"HTML(
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Drawboard</title>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Drawboard</title>
     </head>
-    <body>
-        <h1>Download Drawings</h1>
-    </body>
+<body>
+    <h1>Download Drawings</h1>
+    <ul>
+)HTML";
+
+    // TODO: load images
+
+    html += R"HTML(
+    </ul>
+</body>
 </html>
 )HTML";
     return httpd_resp_sendstr(req, html.c_str());
@@ -222,7 +231,7 @@ void UIDownload::draw() {
         display_text(StoppingMessage);
         break;
     default:
-        display_text("Hotspot error: " + std::to_string(err_code));
+        display_text("Hotspot error: " + std::to_string(err_line) + "-" + std::to_string(err_code));
         break;
     }
 

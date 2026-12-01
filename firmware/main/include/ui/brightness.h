@@ -1,4 +1,5 @@
 #pragma once
+
 #include "potentiometers_status.h"
 
 class UIBrightnessSetting : public UIPotentiometersStatus {
