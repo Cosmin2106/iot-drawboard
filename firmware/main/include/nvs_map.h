@@ -1,5 +1,7 @@
 #pragma once
 
+#define DRAWINGS_PARTITION "drawings"
+
 #define BRIGHTNESS_NAMESPACE "display"
 #define BRIGHTNESS_KEY "contrast"
 

@@ -21,6 +21,12 @@ void UIDrawboard::draw() {
     });
     portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
+    if (!has_previous_cursor_) {
+        cursor_prev_ = cursor_;
+        partner_cursor_prev_ = partner_cursor_;
+        has_previous_cursor_ = true;
+    }
+
     std::memcpy(u8g2_GetBufferPtr(&HWPeripherals::dd), drawing.data(), drawing.size());
 
     u8g2_DrawLine(&HWPeripherals::dd, cursor_.first, cursor_.second, cursor_prev_.first, cursor_prev_.second);

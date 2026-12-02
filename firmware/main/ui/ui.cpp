@@ -146,6 +146,7 @@ void UI::draw() {
         if ((current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) ||
             (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed)) {
             // TODO: trigger temp save
+            drawboard->resetStroke();
             back();
         }
     }

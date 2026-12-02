@@ -58,7 +58,9 @@ void HWPeripherals::init() {
     bat_gauge_ = max17048_create(i2c_bus, MAX17048_I2C_ADDR_DEFAULT);
     ESP_ERROR_CHECK(bat_gauge_ ? ESP_OK : ESP_FAIL);
 
-    ESP_ERROR_CHECK(nvs_flash_init());
+    ESP_ERROR_CHECK(nvs_flash_init_partition(NVS_DEFAULT_PART_NAME));
+    ESP_ERROR_CHECK(nvs_flash_init_partition(DRAWINGS_PARTITION));
+
     uint8_t brightness = 200;
     nvs_handle_t handle;
     if (nvs_open(BRIGHTNESS_NAMESPACE, NVS_READONLY, &handle) == ESP_OK) {

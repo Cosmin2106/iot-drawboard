@@ -37,9 +37,10 @@ fp-info-cache
 *.dsn
 *.ses
 
-# Exported BOM files
+# Exported BOM files besides the partition file
 *.xml
 *.csv
+!/firmware/partitions.csv
 
 # Archived Backups (KiCad 6.0)
 **/*-backups/*.zip
