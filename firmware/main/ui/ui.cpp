@@ -37,13 +37,6 @@ void UI::select(const int node_id) {
     for (const auto& node : screen_node->second) {
         if (node.node_id == node_id) {
             if (node.to) {
-                if (auto* setup = dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
-                    if (auto* drawboard = dynamic_cast<UIDrawboard*>(node.to)) {
-                        drawboard->updateCursor(setup->captureStartCursor(
-                            current_hw_state_.pot_left_perc, current_hw_state_.pot_right_perc
-                        ));
-                    }
-                }
                 setActiveScreen(*node.to);
             }
             return;

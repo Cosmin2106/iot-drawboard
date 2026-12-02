@@ -3,10 +3,6 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-static int cursorPosition(const int percentage, const int extent) {
-    return percentage * extent / 100;
-}
-
 UIDrawboardSetup::UIDrawboardSetup() :
     UIPotentiometersStatus("SETUP", "Press\n\"Select\"\nto start", true, true) {
 }

@@ -1,13 +1,20 @@
 #pragma once
 
+#include <array>
 #include <utility>
 
 #include "canvas.h"
 
+static std::array<uint8_t, 1024> drawing{};
+
 class UIDrawboard : public Canvas {
     bool is_partner_enabled_ = false;
     std::pair<int, int> cursor_{};
+    std::pair<int, int> cursor_prev_{};
     std::pair<int, int> partner_cursor_{};
+    std::pair<int, int> partner_cursor_prev_{};
+
+    static int cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
 
 public:
     explicit UIDrawboard();

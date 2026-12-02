@@ -8,6 +8,8 @@ class UIDrawboardSetup : public UIPotentiometersStatus {
     int cursor_start_x_ = 0;
     int cursor_start_y_ = 0;
 
+    static int cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
+
 public:
     UIDrawboardSetup();
 

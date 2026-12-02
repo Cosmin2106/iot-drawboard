@@ -6,7 +6,7 @@ class UITutorialInfo : public Canvas {
     std::string message_;
 
 public:
-    UITutorialInfo(std::string msg);
+    explicit UITutorialInfo(std::string msg);
 
     void draw() override;
 };
