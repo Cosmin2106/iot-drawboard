@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include "canvas.h"
 
 class UIDrawboard : public Canvas {
@@ -9,6 +11,8 @@ class UIDrawboard : public Canvas {
 
 public:
     explicit UIDrawboard();
+
+    void updateCursor(const std::pair<int, int>& cursor) { cursor_ = cursor; }
 
     void updatePartnerCursor(const int x, const int y) { partner_cursor_.first = x, partner_cursor_.second = y; }
 

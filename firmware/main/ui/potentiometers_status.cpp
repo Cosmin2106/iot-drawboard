@@ -109,13 +109,11 @@ void UIPotentiometersStatus::draw() {
             CenterYLeft + (ascent + descent) / 2 - std::ranges::count(message_, '\n') * line_height / 2
         );
         std::string_view text(message_);
-        std::string line;
 
         u8g2_SetClipWindow(&HWPeripherals::dd, left_edge, contentTop(), right_edge, height);
         while (y < height && !text.empty()) {
+            u8g2_DrawUTF8Line(&HWPeripherals::dd, left_edge, y, right_edge - left_edge, text.data(), 0, 0);
             const auto delimiter = text.find('\n');
-            line.assign(text.substr(0, delimiter));
-            u8g2_DrawStr(&HWPeripherals::dd, left_edge, y, line.c_str());
             if (delimiter == std::string_view::npos) {
                 break;
             }

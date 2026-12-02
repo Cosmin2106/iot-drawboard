@@ -3,11 +3,15 @@
 #include <utility>
 
 #include "hw_peripherals.h"
+#include "nvs.h"
+#include "nvs_map.h"
 #include "ui/alert.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
 #include "ui/drawboard.h"
+#include "ui/drawboard_setup.h"
+#include "ui/tutorial_info.h"
 #include "ui/list.h"
 
 UI::TrackedHWState UI::current_hw_state_{};
@@ -33,6 +37,13 @@ void UI::select(const int node_id) {
     for (const auto& node : screen_node->second) {
         if (node.node_id == node_id) {
             if (node.to) {
+                if (auto* setup = dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
+                    if (auto* drawboard = dynamic_cast<UIDrawboard*>(node.to)) {
+                        drawboard->updateCursor(setup->captureStartCursor(
+                            current_hw_state_.pot_left_perc, current_hw_state_.pot_right_perc
+                        ));
+                    }
+                }
                 setActiveScreen(*node.to);
             }
             return;
@@ -116,6 +127,28 @@ void UI::draw() {
             select(active_list->getCurrentPosition());
         }
     }
+    else if (dynamic_cast<UITutorialInfo*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            nvs_handle_t handle;
+            if (nvs_open(TUTORIAL_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
+                nvs_set_u8(handle, TUTORIAL_DRAWBOARD, 2);
+                nvs_commit(handle);
+                nvs_close(handle);
+            }
+            select(0);
+        }
+    }
+    else if (dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            select(0);
+        }
+    }
     else if (auto* drawboard = dynamic_cast<UIDrawboard*>(active_screen_)) {
         if ((current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) ||
             (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed)) {
@@ -128,7 +161,14 @@ void UI::draw() {
             back();
         }
         if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
-            current_hw_state_.pot_left_perc <= 50 ? alert->onLeftSelected() : alert->onRightSelected();
+            if (current_hw_state_.pot_left_perc <= 50) {
+                alert->onLeftSelected();
+                select(0);
+            }
+            else {
+                alert->onRightSelected();
+                select(1);
+            }
         }
     }
     else if (auto* download = dynamic_cast<UIDownload*>(active_screen_)) {

@@ -3,9 +3,8 @@
 #include "alert.h"
 
 class UIDrawboardAlert : public UIAlert {
-
 public:
-    UIDrawboardAlert(std::string title, std::string left_button, std::string right_button);
+    UIDrawboardAlert();
 
     void onLeftSelected() override;
 
