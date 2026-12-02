@@ -1,9 +1,12 @@
 #pragma once
 
 #define DRAWINGS_PARTITION "drawings"
+#define DRAWINGS_NAMESPACE "drawings_n"
+#define DRAWINGS_META_NAMESPACE "drawings_meta"
+#define DRAWINGS_META_CTR_KEY "next_id"
 
 #define BRIGHTNESS_NAMESPACE "display"
 #define BRIGHTNESS_KEY "contrast"
 
 #define TUTORIAL_NAMESPACE "tutorial"
-#define TUTORIAL_DRAWBOARD "drawboard"
+#define TUTORIAL_KEY1 "drawboard"

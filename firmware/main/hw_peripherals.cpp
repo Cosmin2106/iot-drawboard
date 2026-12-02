@@ -63,8 +63,8 @@ void HWPeripherals::init() {
 
     uint8_t brightness = 200;
     nvs_handle_t handle;
-    if (nvs_open(BRIGHTNESS_NAMESPACE, NVS_READONLY, &handle) == ESP_OK) {
-        nvs_get_u8(handle, BRIGHTNESS_KEY, &brightness);
+    if (ESP_OK == nvs_open(BRIGHTNESS_NAMESPACE, NVS_READONLY, &handle)) {
+        ESP_ERROR_CHECK(nvs_get_u8(handle, BRIGHTNESS_KEY, &brightness));
         nvs_close(handle);
     }
 

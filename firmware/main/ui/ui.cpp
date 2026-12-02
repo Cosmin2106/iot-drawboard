@@ -10,6 +10,7 @@
 #include "ui/debug_info.h"
 #include "ui/download.h"
 #include "ui/drawboard.h"
+#include "ui/storage_full_alert.h"
 #include "ui/drawboard_setup.h"
 #include "ui/tutorial_info.h"
 #include "ui/list.h"
@@ -36,7 +37,10 @@ void UI::select(const int node_id) {
 
     for (const auto& node : screen_node->second) {
         if (node.node_id == node_id) {
-            if (node.to) {
+            if (auto* storage_alert = dynamic_cast<UIStorageFullAlert*>(node.to)) {
+                setActiveScreen(storage_alert->destination());
+            }
+            else if (node.to) {
                 setActiveScreen(*node.to);
             }
             return;
@@ -126,9 +130,9 @@ void UI::draw() {
         }
         else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
             nvs_handle_t handle;
-            if (nvs_open(TUTORIAL_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
-                nvs_set_u8(handle, TUTORIAL_DRAWBOARD, 2);
-                nvs_commit(handle);
+            if (ESP_OK == nvs_open(TUTORIAL_NAMESPACE, NVS_READWRITE, &handle)) {
+                ESP_ERROR_CHECK(nvs_set_u8(handle, TUTORIAL_KEY1, 2));
+                ESP_ERROR_CHECK(nvs_commit(handle));
                 nvs_close(handle);
             }
             select(0);
@@ -145,7 +149,6 @@ void UI::draw() {
     else if (auto* drawboard = dynamic_cast<UIDrawboard*>(active_screen_)) {
         if ((current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) ||
             (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed)) {
-            // TODO: trigger temp save
             drawboard->resetStroke();
             back();
         }
@@ -154,7 +157,7 @@ void UI::draw() {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             back();
         }
-        if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
             if (current_hw_state_.pot_left_perc <= 50) {
                 alert->onLeftSelected();
                 select(0);

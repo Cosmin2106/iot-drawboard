@@ -34,9 +34,9 @@ void UIBrightnessSetting::stopSetting() {
 
 void UIBrightnessSetting::saveBrightnessLevel() const {
     nvs_handle_t handle;
-    if (nvs_open(BRIGHTNESS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
-        nvs_set_u8(handle, BRIGHTNESS_KEY, brightness_level_);
-        nvs_commit(handle);
+    if (ESP_OK == nvs_open(BRIGHTNESS_NAMESPACE, NVS_READWRITE, &handle)) {
+        ESP_ERROR_CHECK(nvs_set_u8(handle, BRIGHTNESS_KEY, brightness_level_));
+        ESP_ERROR_CHECK(nvs_commit(handle));
         nvs_close(handle);
     }
 }

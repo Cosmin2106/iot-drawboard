@@ -5,7 +5,7 @@
 
 #include "canvas.h"
 
-static std::array<uint8_t, 1024> drawing{};
+inline std::array<uint8_t, 1024> drawing{};
 
 class UIDrawboard : public Canvas {
     bool is_partner_enabled_ = false;
