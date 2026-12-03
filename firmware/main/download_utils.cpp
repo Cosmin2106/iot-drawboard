@@ -1,0 +1,264 @@
+#include "download_utils.h"
+
+#include <charconv>
+#include <cstring>
+#include <memory>
+
+#include "driver/gpio.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_random.h"
+#include "esp_wifi.h"
+#include "esp_wifi_default.h"
+#include "freertos/task.h"
+#include "hal_extensions.h"
+#include "hw_peripherals.h"
+#include "mbedtls/base64.h"
+#include "nvs.h"
+#include "nvs_map.h"
+#include "png.h"
+
+std::string SSID;
+std::string PWD;
+int err_line = 0;
+int err_code = 0;
+static int loaded_drawings = 0;
+static uint16_t total_drawings = 0;
+static nvs_iterator_t iterator = nullptr;
+static httpd_handle_t server = nullptr;
+
+static esp_err_t http_load_next_drawing(httpd_req_t* req) {
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char query[32];
+    char count[12];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+        httpd_query_key_value(query, "count", count, sizeof(count)) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing count");
+    }
+    int drawings_count = 0;
+    if (
+        const auto [ptr, ec] = std::from_chars(count, count + std::strlen(count), drawings_count);
+        ec != std::errc{} || *ptr != '\0' || drawings_count < 1 || drawings_count > MaxDrawings
+    ) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid drawing count");
+    }
+
+    if (iterator == nullptr) {
+        if (loaded_drawings != 0) {
+            loaded_drawings = 0;
+            return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No more drawings");
+        }
+        if (const auto err = nvs_entry_find(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_TYPE_BLOB, &iterator);
+            err != ESP_OK) {
+            return httpd_resp_send_err(
+                req, err == ESP_ERR_NVS_NOT_FOUND ? HTTPD_404_NOT_FOUND : HTTPD_500_INTERNAL_SERVER_ERROR,
+                "Could not find drawings");
+        }
+    }
+    nvs_entry_info_t info;
+    nvs_entry_info(iterator, &info);
+
+    constexpr size_t RawDrawingSize = 1024;
+    auto next_drawing_raw = std::make_unique<uint8_t[]>(RawDrawingSize);
+    size_t next_drawing_raw_size = RawDrawingSize;
+    nvs_handle_t handle;
+    if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_READONLY, &handle)) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings partition");
+    }
+    if (ESP_OK != nvs_get_blob(handle, info.key, next_drawing_raw.get(), &next_drawing_raw_size) ||
+        next_drawing_raw_size != RawDrawingSize) {
+        nvs_close(handle);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could retrieve next drawing");
+    }
+    nvs_close(handle);
+
+    constexpr size_t PngCapacity = 2048;
+    constexpr size_t Base64Capacity = 4 * ((PngCapacity + 2) / 3) + 1;
+    auto next_drawing_unwrapped = std::make_unique<uint8_t[]>(128 * 64);
+    const auto next_drawing_png = std::make_unique<uint8_t[]>(PngCapacity);
+    png_alloc_size_t next_drawing_png_size = PngCapacity;
+    const auto next_encoding = std::make_unique<uint8_t[]>(Base64Capacity);
+    size_t next_encoding_size = 0;
+
+    png_image image_config{
+        .opaque = nullptr,
+        .version = PNG_IMAGE_VERSION,
+        .width = 128,
+        .height = 64,
+        .format = PNG_FORMAT_RGB_COLORMAP,
+        .flags = 0,
+        .colormap_entries = 2, // 0 and 1 are the only possible color values
+        .warning_or_error = 0,
+        .message = ""
+    };
+    const uint8_t colormap[] = {
+        0, 0, 0, // black
+        255, 255, 255 // white
+    };
+
+    for (int j = 0; j < 64; j++) {
+        for (int i = 0; i < 128; i++) {
+            next_drawing_unwrapped[j * 128 + i] = (next_drawing_raw[j / 8 * 128 + i] >> (j % 8)) & 1;
+        }
+    }
+
+    if (!png_image_write_to_memory(
+            &image_config,
+            next_drawing_png.get(),
+            &next_drawing_png_size,
+            0,
+            next_drawing_unwrapped.get(),
+            0,
+            colormap) ||
+        mbedtls_base64_encode(
+            next_encoding.get(),
+            Base64Capacity,
+            &next_encoding_size,
+            next_drawing_png.get(),
+            next_drawing_png_size
+        )) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "PNG encoding failed");
+    }
+
+    httpd_resp_set_type(req, "text/plain");
+    if (const auto err = httpd_resp_send(
+        req,
+        reinterpret_cast<const char*>(next_encoding.get()),
+        static_cast<ssize_t>(next_encoding_size)
+    ); err != ESP_OK) {
+        return err;
+    }
+    if (++loaded_drawings >= drawings_count) {
+        nvs_release_iterator(iterator);
+        iterator = nullptr;
+        loaded_drawings = 0;
+    }
+    else {
+        nvs_entry_next(&iterator);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t http_list_drawings(httpd_req_t* req) {
+    std::string html = R"HTML(
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Drawboard</title>
+    </head>
+<body>
+    <h1>Download Drawings</h1>
+    <ul>
+)HTML";
+
+    for (int i = 0; i < total_drawings; i++) {
+    }
+
+    html += R"HTML(
+    </ul>
+</body>
+</html>
+)HTML";
+    return httpd_resp_sendstr(req, html.c_str());
+}
+
+static esp_err_t http_delete_drawing(httpd_req_t* req) {
+    // TODO: decrease drawings count
+    return ESP_OK;
+}
+
+static bool init_server(esp_netif_t*& ap) {
+    SRV_ERROR_CHECK(esp_netif_init());
+    SRV_ERROR_CHECK(esp_event_loop_create_default());
+    ap = esp_netif_create_default_wifi_ap();
+
+    constexpr esp_netif_ip_info_t ip{
+        .ip = {ESP_IP4TOADDR(10, 0, 0, 1)},
+        .netmask = {ESP_IP4TOADDR(255, 255, 255, 0)},
+        .gw = {ESP_IP4TOADDR(10, 0, 0, 1)}
+    };
+    SRV_ERROR_CHECK(esp_netif_dhcps_stop(ap));
+    SRV_ERROR_CHECK(esp_netif_set_ip_info(ap, &ip));
+    SRV_ERROR_CHECK(esp_netif_dhcps_start(ap));
+
+    wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
+    SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
+
+    SSID = "BIDON_" + std::to_string(static_cast<uint16_t>(esp_random()));
+    PWD = std::to_string(esp_random());
+
+    wifi_config_t wifi_config{};
+    std::memcpy(wifi_config.ap.ssid, SSID.c_str(), SSID.length());
+    std::memcpy(wifi_config.ap.password, PWD.c_str(), PWD.length());
+    wifi_config.ap.authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+    wifi_config.ap.max_connection = 5;
+
+    SRV_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
+    SRV_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
+    SRV_ERROR_CHECK(esp_wifi_start());
+
+    httpd_config_t server_config = HTTPD_DEFAULT_CONFIG();
+    SRV_ERROR_CHECK(httpd_start(&server, &server_config));
+
+    total_drawings = 0;
+    nvs_handle_t handle;
+    if (ESP_OK == nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_META_NAMESPACE, NVS_READONLY, &handle)) {
+        ESP_ERROR_CHECK(nvs_get_u16(handle, DRAWINGS_META_CNT, &total_drawings));
+        nvs_close(handle);
+    }
+
+    constexpr httpd_uri_t server_routes[] = {
+        {.uri = "/", .method = HTTP_GET, .handler = http_list_drawings, .user_ctx = nullptr},
+        {.uri = "/drawing", .method = HTTP_GET, .handler = http_load_next_drawing, .user_ctx = nullptr},
+        {.uri = "/delete", .method = HTTP_POST, .handler = http_delete_drawing, .user_ctx = nullptr}
+    };
+    for (const auto& route : server_routes) {
+        SRV_ERROR_CHECK(httpd_register_uri_handler(server, &route));
+    }
+
+    return true;
+}
+
+void download_task(void*) {
+    esp_netif_t* ap = nullptr;
+    const bool started = init_server(ap);
+
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    const bool stopping = HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING;
+    if (!stopping) {
+        HWPeripherals::server_state = started ? HWPeripherals::SERVER_RUNNING : HWPeripherals::SERVER_ERROR;
+    }
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    if (started && !stopping) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
+    }
+
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    ESP_ERROR_CHECK(httpd_stop(server));
+    nvs_release_iterator(iterator);
+    iterator = nullptr;
+    loaded_drawings = 0;
+    esp_err_t err = ESP_OK;
+    if (ap) {
+        err = esp_wifi_stop();
+        if (err == ESP_OK) {
+            err = esp_wifi_deinit();
+        }
+        if (err == ESP_OK || err == ESP_ERR_WIFI_NOT_INIT) {
+            esp_netif_destroy_default_wifi(ap);
+            err = esp_event_loop_delete_default();
+        }
+    }
+
+    SSID.erase();
+    PWD.erase();
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    HWPeripherals::server_state = err == ESP_OK ? HWPeripherals::SERVER_OFF : HWPeripherals::SERVER_ERROR;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    vTaskDelete(nullptr);
+}

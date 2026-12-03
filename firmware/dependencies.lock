@@ -23,6 +23,20 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.5.2
+  espressif/libpng:
+    component_hash: 7c9bc5c7b53e3a415855192732a75661b2a8f99ffc37b2dc354484b904d0c53a
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.1'
+    - name: espressif/zlib
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1.2.13
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.6.59~1
   espressif/max17048:
     component_hash: 29171ad99421c917ebb8f626750225f4fb055e645892b9f46e8cf4bdcb9e39f6
     dependencies:
@@ -41,6 +55,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 0.2.0
+  espressif/zlib:
+    component_hash: 93685dbbacd6fd620b2b7bcbfac628c4f1289e64f7a68fc7604e43dec517595e
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.4.0
   idf:
     source:
       type: idf
@@ -55,8 +79,9 @@ dependencies:
     version: 414efcdb7a908667ea461c9e3a3a31da14fc4ea5
 direct_dependencies:
 - espressif/i2c_bus
+- espressif/libpng
 - espressif/max17048
 - u8g2
-manifest_hash: 1e8cd5b8b552b396c8c3885b9024497a3dcdfc9607220409b23101e7ac37e0ea
+manifest_hash: ace7c71bb5711ddbf4fdc9feed95343962a0d2047eb84ffa7b601e81a3ab77d8
 target: esp32c6
 version: 3.0.0

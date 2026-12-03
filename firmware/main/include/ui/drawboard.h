@@ -1,12 +1,15 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <utility>
 
 #include "canvas.h"
 #include "storage_full_alert.h"
 
-inline std::array<uint8_t, 1024> drawing{};
+using Drawing = std::array<uint8_t, 1024>;
+
+inline std::unique_ptr<Drawing> drawing;
 
 class UIDrawboard : public Canvas {
     bool is_partner_enabled_ = false;
@@ -20,7 +23,7 @@ class UIDrawboard : public Canvas {
     static int cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
 
 public:
-    explicit UIDrawboard(UIStorageFullAlert&);
+    UIDrawboard(UIStorageFullAlert&, bool partner_on);
 
     [[nodiscard]] Canvas& getAlertRef() const { return alert_; }
 

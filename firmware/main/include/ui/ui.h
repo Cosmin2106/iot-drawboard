@@ -7,8 +7,6 @@
 #include "canvas.h"
 #include "hw_peripherals.h"
 
-constexpr int MaxDrawings = 420;
-
 struct UINode {
     int node_id = 0;
     Canvas* from = nullptr;

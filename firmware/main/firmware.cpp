@@ -37,7 +37,7 @@ static void init_ui() {
     static UITutorialInfo drawboard_info("Adjust the sticks to\nset a start position,\nthen press \"Select\".");
     static UIDrawboardSetup drawboard_setup;
     static UIStorageFullAlert storage_full_alert;
-    static UIDrawboard drawboard(storage_full_alert);
+    static UIDrawboard drawboard_solo(storage_full_alert, false);
     static UIDrawboardAlert save_drawing_alert;
     static UIDownload download;
     static UIBrightnessSetting brightness_setting;
@@ -52,11 +52,11 @@ static void init_ui() {
                       {5, nullptr, &debug_info}
                   });
     UI::addScreen(drawboard_info, false, {{0, &menu_list, &drawboard_setup}});
-    UI::addScreen(drawboard_setup, false, {{0, &menu_list, &drawboard}});
-    UI::addScreen(drawboard, false, {{0, &save_drawing_alert, nullptr}});
+    UI::addScreen(drawboard_setup, false, {{0, &menu_list, &drawboard_solo}});
+    UI::addScreen(drawboard_solo, false, {{0, &save_drawing_alert, nullptr}});
     UI::addScreen(save_drawing_alert, false, {
-                      {0, &drawboard, &menu_list},
-                      {1, &drawboard, &menu_list}
+                      {0, &drawboard_solo, &menu_list},
+                      {1, &drawboard_solo, &menu_list}
                   });
     UI::addScreen(storage_full_alert, false, {
                       {0, &menu_list, &download},

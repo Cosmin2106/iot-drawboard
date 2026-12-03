@@ -5,13 +5,16 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UIDrawboard::UIDrawboard(UIStorageFullAlert& storage_full_alert) :
-    Canvas(false, ""), alert_(storage_full_alert) {
+UIDrawboard::UIDrawboard(UIStorageFullAlert& storage_full_alert, const bool partner_on) :
+    Canvas(false, ""), is_partner_enabled_(partner_on), alert_(storage_full_alert) {
 }
 
 void UIDrawboard::draw() {
     if (!isFocused()) {
         return;
+    }
+    if (!drawing) {
+        drawing = std::make_unique<Drawing>();
     }
     beginDraw();
 
@@ -28,7 +31,7 @@ void UIDrawboard::draw() {
         has_previous_cursor_ = true;
     }
 
-    std::memcpy(u8g2_GetBufferPtr(&HWPeripherals::dd), drawing.data(), drawing.size());
+    std::memcpy(u8g2_GetBufferPtr(&HWPeripherals::dd), drawing->data(), drawing->size());
 
     u8g2_DrawLine(&HWPeripherals::dd, cursor_.first, cursor_.second, cursor_prev_.first, cursor_prev_.second);
     if (is_partner_enabled_) {
@@ -43,7 +46,7 @@ void UIDrawboard::draw() {
     }
     cursor_prev_ = cursor_;
 
-    std::memcpy(drawing.data(), u8g2_GetBufferPtr(&HWPeripherals::dd), drawing.size());
+    std::memcpy(drawing->data(), u8g2_GetBufferPtr(&HWPeripherals::dd), drawing->size());
 
     u8g2_SetDrawColor(&HWPeripherals::dd, 0);
     u8g2_DrawDisc(&HWPeripherals::dd, cursor_.first, cursor_.second, 2, U8G2_DRAW_ALL);
