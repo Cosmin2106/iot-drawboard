@@ -12,8 +12,9 @@
 #include "ui/drawboard_alert.h"
 #include "ui/storage_full_alert.h"
 #include "ui/drawboard_setup.h"
-#include "ui/tutorial_info.h"
+#include "ui/message.h"
 #include "ui/list.h"
+#include "ui/multiplayer.h"
 
 UI::TrackedHWState UI::current_hw_state_{};
 UI::TrackedHWState UI::old_hw_state_{};
@@ -138,18 +139,18 @@ void UI::draw() {
             select(active_list->getCurrentPosition());
         }
     }
-    else if (dynamic_cast<UITutorialInfo*>(active_screen_)) {
+    else if (const auto* message = dynamic_cast<UIMessage*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             back();
         }
         else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
-            nvs_handle_t handle;
-            if (ESP_OK == nvs_open(TUTORIAL_NAMESPACE, NVS_READWRITE, &handle)) {
-                ESP_ERROR_CHECK(nvs_set_u8(handle, TUTORIAL_KEY1, 2));
-                ESP_ERROR_CHECK(nvs_commit(handle));
-                nvs_close(handle);
-            }
+            message->onSelect();
             select(0);
+        }
+    }
+    else if (dynamic_cast<UIMultiplayer*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
         }
     }
     else if (dynamic_cast<UIDrawboardSetup*>(active_screen_)) {

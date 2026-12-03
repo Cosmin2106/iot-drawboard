@@ -17,4 +17,6 @@ extern std::string PWD;
 extern int err_line;
 extern int err_code;
 
+bool refresh_conn_data();
+
 void download_task(void*);

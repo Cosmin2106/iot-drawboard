@@ -293,23 +293,7 @@ static esp_err_t http_delete_drawing(httpd_req_t* req) {
     return httpd_resp_send(req, nullptr, 0);
 }
 
-static bool init_server(esp_netif_t*& ap) {
-    SRV_ERROR_CHECK(esp_netif_init());
-    SRV_ERROR_CHECK(esp_event_loop_create_default());
-    ap = esp_netif_create_default_wifi_ap();
-
-    constexpr esp_netif_ip_info_t ip{
-        .ip = {ESP_IP4TOADDR(10, 0, 0, 1)},
-        .netmask = {ESP_IP4TOADDR(255, 255, 255, 0)},
-        .gw = {ESP_IP4TOADDR(10, 0, 0, 1)}
-    };
-    SRV_ERROR_CHECK(esp_netif_dhcps_stop(ap));
-    SRV_ERROR_CHECK(esp_netif_set_ip_info(ap, &ip));
-    SRV_ERROR_CHECK(esp_netif_dhcps_start(ap));
-
-    wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
-    SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
-
+bool refresh_conn_data() {
     char ssid_suffix[6];
     char pwd[11];
     size_t ssid_suffix_size = sizeof(ssid_suffix);
@@ -340,6 +324,29 @@ static bool init_server(esp_netif_t*& ap) {
 
     SSID = std::string("BIDON_") + ssid_suffix;
     PWD = std::string(pwd);
+    return true;
+}
+
+static bool init_server(esp_netif_t*& ap) {
+    if (SSID.empty() && !refresh_conn_data()) {
+        return false;
+    }
+
+    SRV_ERROR_CHECK(esp_netif_init());
+    SRV_ERROR_CHECK(esp_event_loop_create_default());
+    ap = esp_netif_create_default_wifi_ap();
+
+    constexpr esp_netif_ip_info_t ip{
+        .ip = {ESP_IP4TOADDR(10, 0, 0, 1)},
+        .netmask = {ESP_IP4TOADDR(255, 255, 255, 0)},
+        .gw = {ESP_IP4TOADDR(10, 0, 0, 1)}
+    };
+    SRV_ERROR_CHECK(esp_netif_dhcps_stop(ap));
+    SRV_ERROR_CHECK(esp_netif_set_ip_info(ap, &ip));
+    SRV_ERROR_CHECK(esp_netif_dhcps_start(ap));
+
+    wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
+    SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
 
     wifi_config_t wifi_config{};
     std::memcpy(wifi_config.ap.ssid, SSID.c_str(), SSID.length());
@@ -389,7 +396,10 @@ void download_task(void*) {
 
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-    ESP_ERROR_CHECK(httpd_stop(server));
+    if (server) {
+        ESP_ERROR_CHECK(httpd_stop(server));
+        server = nullptr;
+    }
     nvs_release_iterator(iterator);
     iterator = nullptr;
     loaded_drawings = 0;
@@ -405,8 +415,6 @@ void download_task(void*) {
         }
     }
 
-    SSID.erase();
-    PWD.erase();
     ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);

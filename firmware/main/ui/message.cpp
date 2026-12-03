@@ -1,4 +1,4 @@
-#include "ui/tutorial_info.h"
+#include "ui/message.h"
 
 #include <algorithm>
 #include <utility>
@@ -6,10 +6,17 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UITutorialInfo::UITutorialInfo(std::string msg) : Canvas(true, "TUTORIAL"), message_(std::move(msg)) {
+UIMessage::UIMessage(std::string title, std::string msg, void (*on_select)())
+    : Canvas(true, std::move(title)), message_(std::move(msg)), on_select_(on_select) {
 }
 
-void UITutorialInfo::draw() {
+void UIMessage::onSelect() const {
+    if (on_select_) {
+        on_select_();
+    }
+}
+
+void UIMessage::draw() {
     if (!isFocused()) {
         return;
     }

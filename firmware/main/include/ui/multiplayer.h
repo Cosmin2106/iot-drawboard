@@ -2,11 +2,11 @@
 
 #include "canvas.h"
 
-class UITutorialInfo : public Canvas {
+class UIMultiplayer : public Canvas {
     std::string message_;
 
 public:
-    explicit UITutorialInfo(std::string msg);
+    explicit UIMultiplayer(bool is_hosting);
 
     void draw() override;
 };
