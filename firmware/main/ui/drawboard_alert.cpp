@@ -29,8 +29,10 @@ void UIDrawboardAlert::onLeftSelected() {
             if (drawings_ctr == UINT32_MAX - 2) {
                 drawings_ctr = 0;
             }
+
             char dyn_key[11];
-            std::snprintf(dyn_key, sizeof(dyn_key), drawings_ctr < 999 ? "%03" PRIu32 : "%10" PRIu32, drawings_ctr);
+            std::snprintf(dyn_key, sizeof(dyn_key), "%" PRIu32, drawings_ctr);
+            ESP_ERROR_CHECK(nvs_set_blob(main_handle, dyn_key, drawing->data(), drawing->size()));
 
             uint16_t drawings_count = 0;
             if (
@@ -40,7 +42,6 @@ void UIDrawboardAlert::onLeftSelected() {
                 ESP_ERROR_CHECK(count_err);
             }
 
-            ESP_ERROR_CHECK(nvs_set_blob(main_handle, dyn_key, drawing->data(), drawing->size()));
             ESP_ERROR_CHECK(nvs_commit(main_handle));
             ESP_ERROR_CHECK(nvs_set_u32(meta_handle, DRAWINGS_META_CTR_KEY, drawings_ctr + 1));
             ESP_ERROR_CHECK(nvs_set_u16(meta_handle, DRAWINGS_META_CNT, drawings_count + 1));

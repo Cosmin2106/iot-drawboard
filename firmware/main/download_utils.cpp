@@ -31,8 +31,8 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char query[32];
     char count[12];
-    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
-        httpd_query_key_value(query, "count", count, sizeof(count)) != ESP_OK) {
+    if (ESP_OK != httpd_req_get_url_query_str(req, query, sizeof(query)) ||
+        ESP_OK != httpd_query_key_value(query, "count", count, sizeof(count))) {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing count");
     }
     int drawings_count = 0;
@@ -164,7 +164,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     </head>
 <body>
     <h1 style="margin-bottom: 0%;"><span style="color: #ff5555ff;">D</span>ownload <span style="color: #ff5555ff;">D</span>rawings</h1>
-    <p>Storage status: <b>)HTML";
+    <p>Storage status: <b id="total_drawings">)HTML";
     html += std::to_string(total_drawings);
     html += "</b>/";
     html += std::to_string(MaxDrawings);
@@ -176,13 +176,13 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     html += std::to_string(total_drawings);
     html += R"HTML(;
         const list = document.getElementById("drawings");
+        const stored = document.getElementById("total_drawings");
         for (let i = 0; i < total; ++i) {
             try {
                 const response = await fetch(`/drawing?count=${total}`);
                 if (!response.ok) {
                     throw new Error(await response.text() || `HTTP ${response.status}`);
                 }
-
                 const [base64, key] = await response.json();
                 const row = list.appendChild(document.createElement("li"));
                 row.dataset.key = key;
@@ -193,7 +193,6 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
                 };
                 image.src = `data:image/png;base64,${base64}`;
                 image.alt = `Drawing ${i + 1}`;
-
                 const download = row.appendChild(document.createElement("button"));
                 download.textContent = "Download";
                 download.onclick = () => {
@@ -202,17 +201,17 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
                     link.download = `${key.trim()}.png`;
                     link.click();
                 };
-
                 const remove = row.appendChild(document.createElement("button"));
                 remove.textContent = "Delete";
                 remove.onclick = async () => {
-                    if (confirm("Delete this drawing? ${key}")) {
+                    if (confirm("Delete this drawing?")) {
                         try {
-                            const deleteResponse = await fetch(`/delete?key=${encodeURIComponent(key)}`, { method: "POST" });
+                            const deleteResponse = await fetch(`/delete?key=${key}`, { method: "POST" });
                             if (!deleteResponse.ok) {
                                 throw new Error(await deleteResponse.text() || `HTTP ${deleteResponse.status}`);
                             }
                             row.remove();
+                            stored.textContent = String(Number(stored.textContent) - 1);
                         } catch (error) {
                             alert(error.message);
                         }
@@ -232,8 +231,46 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
 }
 
 static esp_err_t http_delete_drawing(httpd_req_t* req) {
-    // TODO: decrease drawings count
-    return httpd_resp_send_err(req, HTTPD_501_METHOD_NOT_IMPLEMENTED, "Drawing deletion is not implemented");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    char query[32];
+    char raw_key[12];
+    if (ESP_OK != httpd_req_get_url_query_str(req, query, sizeof(query)) ||
+        ESP_OK != httpd_query_key_value(query, "key", raw_key, sizeof(raw_key))) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing key");
+    }
+
+    const auto key = std::string(raw_key);
+    const size_t key_start = key.find_first_not_of(' ');
+    if (key_start == std::string::npos) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing key");
+    }
+    const size_t key_end = key.find_last_not_of(' ');
+
+    nvs_handle_t handle, meta_handle;
+    if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_READWRITE, &handle)) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings partition");
+    }
+    if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_META_NAMESPACE, NVS_READWRITE, &meta_handle)) {
+        nvs_close(handle);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings metadata");
+    }
+    if (ESP_OK != nvs_erase_key(handle, key.substr(key_start, key_end - key_start + 1).c_str()) ||
+        ESP_OK != nvs_commit(handle)) {
+        nvs_close(meta_handle);
+        nvs_close(handle);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not erase drawing");
+    }
+    nvs_close(handle);
+
+    const uint16_t remaining = total_drawings > 0 ? total_drawings - 1 : 0;
+    if (ESP_OK != nvs_set_u16(meta_handle, DRAWINGS_META_CNT, remaining) ||
+        ESP_OK != nvs_commit(meta_handle)) {
+        nvs_close(meta_handle);
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not update drawings count");
+    }
+    nvs_close(meta_handle);
+    total_drawings = remaining;
+    return httpd_resp_send(req, nullptr, 0);
 }
 
 static bool init_server(esp_netif_t*& ap) {
