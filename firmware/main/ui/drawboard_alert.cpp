@@ -35,12 +35,8 @@ void UIDrawboardAlert::onLeftSelected() {
             ESP_ERROR_CHECK(nvs_set_blob(main_handle, dyn_key, drawing->data(), drawing->size()));
 
             uint16_t drawings_count = 0;
-            if (
-                const auto count_err = nvs_get_u16(meta_handle, DRAWINGS_META_CNT, &drawings_count);
-                count_err != ESP_ERR_NVS_NOT_FOUND
-            ) {
-                ESP_ERROR_CHECK(count_err);
-            }
+            const auto count_err = nvs_get_u16(meta_handle, DRAWINGS_META_CNT, &drawings_count);
+            ESP_ERROR_CHECK(count_err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : count_err);
 
             ESP_ERROR_CHECK(nvs_commit(main_handle));
             ESP_ERROR_CHECK(nvs_set_u32(meta_handle, DRAWINGS_META_CTR_KEY, drawings_ctr + 1));

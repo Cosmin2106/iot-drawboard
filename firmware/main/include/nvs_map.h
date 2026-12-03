@@ -12,4 +12,8 @@
 #define TUTORIAL_NAMESPACE "tutorial"
 #define TUTORIAL_KEY1 "drawboard"
 
+#define RF_NAMESPACE "rf"
+#define SSID_KEY "ssid"
+#define PWD_KEY "password"
+
 constexpr int MaxDrawings = 420;

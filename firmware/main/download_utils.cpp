@@ -1,6 +1,8 @@
 #include "download_utils.h"
 
 #include <charconv>
+#include <cinttypes>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
@@ -28,11 +30,14 @@ static nvs_iterator_t iterator = nullptr;
 static httpd_handle_t server = nullptr;
 
 static esp_err_t http_load_next_drawing(httpd_req_t* req) {
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char query[32];
     char count[12];
     if (ESP_OK != httpd_req_get_url_query_str(req, query, sizeof(query)) ||
         ESP_OK != httpd_query_key_value(query, "count", count, sizeof(count))) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing count");
     }
     int drawings_count = 0;
@@ -40,19 +45,24 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
         const auto [ptr, ec] = std::from_chars(count, count + std::strlen(count), drawings_count);
         ec != std::errc{} || *ptr != '\0' || drawings_count < 1 || drawings_count > MaxDrawings
     ) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid drawing count");
     }
 
     if (iterator == nullptr) {
         if (loaded_drawings != 0) {
             loaded_drawings = 0;
+            ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
             return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No more drawings");
         }
         if (const auto err = nvs_entry_find(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_TYPE_BLOB, &iterator);
             err != ESP_OK) {
+            ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
             return httpd_resp_send_err(
-                req, err == ESP_ERR_NVS_NOT_FOUND ? HTTPD_404_NOT_FOUND : HTTPD_500_INTERNAL_SERVER_ERROR,
-                "Could not find drawings");
+                req,
+                err == ESP_ERR_NVS_NOT_FOUND ? HTTPD_404_NOT_FOUND : HTTPD_500_INTERNAL_SERVER_ERROR,
+                "Could not find drawings"
+            );
         }
     }
     nvs_entry_info_t info;
@@ -63,11 +73,13 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     size_t next_drawing_raw_size = RawDrawingSize;
     nvs_handle_t handle;
     if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_READONLY, &handle)) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings partition");
     }
     if (ESP_OK != nvs_get_blob(handle, info.key, next_drawing_raw.get(), &next_drawing_raw_size) ||
         next_drawing_raw_size != RawDrawingSize) {
         nvs_close(handle);
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could retrieve next drawing");
     }
     nvs_close(handle);
@@ -117,6 +129,7 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
             next_drawing_png.get(),
             next_drawing_png_size
         )) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "PNG encoding failed");
     }
 
@@ -132,6 +145,7 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
         response.data(),
         static_cast<ssize_t>(response.size())
     ); err != ESP_OK) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return err;
     }
     if (++loaded_drawings >= drawings_count) {
@@ -142,6 +156,7 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     else {
         nvs_entry_next(&iterator);
     }
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
     return ESP_OK;
 }
 
@@ -231,33 +246,36 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
 }
 
 static esp_err_t http_delete_drawing(httpd_req_t* req) {
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     char query[32];
     char raw_key[12];
     if (ESP_OK != httpd_req_get_url_query_str(req, query, sizeof(query)) ||
         ESP_OK != httpd_query_key_value(query, "key", raw_key, sizeof(raw_key))) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing key");
     }
 
     const auto key = std::string(raw_key);
     const size_t key_start = key.find_first_not_of(' ');
-    if (key_start == std::string::npos) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid drawing key");
-    }
     const size_t key_end = key.find_last_not_of(' ');
 
     nvs_handle_t handle, meta_handle;
     if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_READWRITE, &handle)) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings partition");
     }
     if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_META_NAMESPACE, NVS_READWRITE, &meta_handle)) {
         nvs_close(handle);
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not open drawings metadata");
     }
     if (ESP_OK != nvs_erase_key(handle, key.substr(key_start, key_end - key_start + 1).c_str()) ||
         ESP_OK != nvs_commit(handle)) {
         nvs_close(meta_handle);
         nvs_close(handle);
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not erase drawing");
     }
     nvs_close(handle);
@@ -266,10 +284,12 @@ static esp_err_t http_delete_drawing(httpd_req_t* req) {
     if (ESP_OK != nvs_set_u16(meta_handle, DRAWINGS_META_CNT, remaining) ||
         ESP_OK != nvs_commit(meta_handle)) {
         nvs_close(meta_handle);
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not update drawings count");
     }
     nvs_close(meta_handle);
     total_drawings = remaining;
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
     return httpd_resp_send(req, nullptr, 0);
 }
 
@@ -290,8 +310,36 @@ static bool init_server(esp_netif_t*& ap) {
     wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
     SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
 
-    SSID = "BIDON_1234"; // + std::to_string(static_cast<uint16_t>(esp_random()));
-    PWD = "12345678"; // std::to_string(esp_random());
+    char ssid_suffix[6];
+    char pwd[11];
+    size_t ssid_suffix_size = sizeof(ssid_suffix);
+    size_t pwd_size = sizeof(pwd);
+    nvs_handle_t read_handle;
+    if (
+        const auto err = nvs_open(RF_NAMESPACE, NVS_READONLY, &read_handle);
+        err == ESP_OK &&
+        nvs_get_str(read_handle, SSID_KEY, ssid_suffix, &ssid_suffix_size) == ESP_OK &&
+        nvs_get_str(read_handle, PWD_KEY, pwd, &pwd_size) == ESP_OK
+    ) {
+        nvs_close(read_handle);
+    }
+    else if (err == ESP_ERR_NVS_NOT_FOUND) {
+        std::snprintf(ssid_suffix, sizeof(ssid_suffix), "%05" PRIu16, static_cast<uint16_t>(esp_random()));
+        std::snprintf(pwd, sizeof(pwd), "%010" PRIu32, esp_random());
+        nvs_handle_t write_handle;
+        if (ESP_OK == nvs_open(RF_NAMESPACE, NVS_READWRITE, &write_handle)) {
+            SRV_ERROR_CHECK(nvs_set_str(write_handle, SSID_KEY, ssid_suffix));
+            SRV_ERROR_CHECK(nvs_set_str(write_handle, PWD_KEY, pwd));
+            SRV_ERROR_CHECK(nvs_commit(write_handle));
+            nvs_close(write_handle);
+        }
+    }
+    else {
+        SRV_ERROR_CHECK(ESP_FAIL);
+    }
+
+    SSID = std::string("BIDON_") + ssid_suffix;
+    PWD = std::string(pwd);
 
     wifi_config_t wifi_config{};
     std::memcpy(wifi_config.ap.ssid, SSID.c_str(), SSID.length());
