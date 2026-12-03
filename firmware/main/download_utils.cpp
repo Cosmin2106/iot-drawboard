@@ -153,14 +153,24 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Drawboard</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&amp;display=swap">
     <style>
+        body { font-family: "IBM Plex Mono", monospace; }
         img { image-rendering: pixelated; }
+        img, button { vertical-align: middle; background-color: white; color: black; border-color: black; }
+        button:active { background-color: #ff5555ff; color: white; }
+        button { font: inherit; margin-left: .5rem; }
     </style>
     </head>
 <body>
-    <h1>Download Drawings</h1>
-    <ul id="drawings">
-    </ul>
+    <h1 style="margin-bottom: 0%;"><span style="color: #ff5555ff;">D</span>ownload <span style="color: #ff5555ff;">D</span>rawings</h1>
+    <p>Storage status: <b>)HTML";
+    html += std::to_string(total_drawings);
+    html += "</b>/";
+    html += std::to_string(MaxDrawings);
+    html += R"HTML(</p>
+    <ol id="drawings">
+    </ol>
     <script type="module">
         const total = )HTML";
     html += std::to_string(total_drawings);
@@ -176,12 +186,38 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
                 const [base64, key] = await response.json();
                 const row = list.appendChild(document.createElement("li"));
                 row.dataset.key = key;
+                row.style.padding = "8px";
                 const image = row.appendChild(document.createElement("img"));
                 image.onerror = () => {
                     row.textContent = `Could not display drawing ${i + 1}: PNG decoding failed.`;
                 };
                 image.src = `data:image/png;base64,${base64}`;
                 image.alt = `Drawing ${i + 1}`;
+
+                const download = row.appendChild(document.createElement("button"));
+                download.textContent = "Download";
+                download.onclick = () => {
+                    const link = document.createElement("a");
+                    link.href = image.src;
+                    link.download = `${key.trim()}.png`;
+                    link.click();
+                };
+
+                const remove = row.appendChild(document.createElement("button"));
+                remove.textContent = "Delete";
+                remove.onclick = async () => {
+                    if (confirm("Delete this drawing? ${key}")) {
+                        try {
+                            const deleteResponse = await fetch(`/delete?key=${encodeURIComponent(key)}`, { method: "POST" });
+                            if (!deleteResponse.ok) {
+                                throw new Error(await deleteResponse.text() || `HTTP ${deleteResponse.status}`);
+                            }
+                            row.remove();
+                        } catch (error) {
+                            alert(error.message);
+                        }
+                    }
+                };
             } catch (error) {
                 list.appendChild(document.createElement("li")).textContent =
                     `Could not load drawing ${i + 1}: ${error.message}`;
@@ -197,7 +233,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
 
 static esp_err_t http_delete_drawing(httpd_req_t* req) {
     // TODO: decrease drawings count
-    return ESP_OK;
+    return httpd_resp_send_err(req, HTTPD_501_METHOD_NOT_IMPLEMENTED, "Drawing deletion is not implemented");
 }
 
 static bool init_server(esp_netif_t*& ap) {
