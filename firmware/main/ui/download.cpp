@@ -99,7 +99,7 @@ void UIDownload::draw() {
         display_text(StoppingMessage);
         break;
     default:
-        display_text("Hotspot error: " + std::to_string(err_line) + "-" + std::to_string(err_code));
+        display_text("Error: " + std::to_string(err_line) + "-" + std::to_string(err_code));
         break;
     }
 

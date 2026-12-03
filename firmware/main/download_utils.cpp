@@ -59,7 +59,7 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     nvs_entry_info(iterator, &info);
 
     constexpr size_t RawDrawingSize = 1024;
-    auto next_drawing_raw = std::make_unique<uint8_t[]>(RawDrawingSize);
+    const auto next_drawing_raw = std::make_unique<uint8_t[]>(RawDrawingSize);
     size_t next_drawing_raw_size = RawDrawingSize;
     nvs_handle_t handle;
     if (ESP_OK != nvs_open_from_partition(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_READONLY, &handle)) {
@@ -120,11 +120,17 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
         return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "PNG encoding failed");
     }
 
-    httpd_resp_set_type(req, "text/plain");
+    std::string response = "[\"";
+    response.reserve(next_encoding_size + std::strlen(info.key) + 7);
+    response.append(reinterpret_cast<const char*>(next_encoding.get()), next_encoding_size);
+    response += "\",\"";
+    response += info.key;
+    response += "\"]";
+    httpd_resp_set_type(req, "application/json");
     if (const auto err = httpd_resp_send(
         req,
-        reinterpret_cast<const char*>(next_encoding.get()),
-        static_cast<ssize_t>(next_encoding_size)
+        response.data(),
+        static_cast<ssize_t>(response.size())
     ); err != ESP_OK) {
         return err;
     }
@@ -147,17 +153,42 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Drawboard</title>
+    <style>
+        img { image-rendering: pixelated; }
+    </style>
     </head>
 <body>
     <h1>Download Drawings</h1>
-    <ul>
-)HTML";
-
-    for (int i = 0; i < total_drawings; i++) {
-    }
-
-    html += R"HTML(
+    <ul id="drawings">
     </ul>
+    <script type="module">
+        const total = )HTML";
+    html += std::to_string(total_drawings);
+    html += R"HTML(;
+        const list = document.getElementById("drawings");
+        for (let i = 0; i < total; ++i) {
+            try {
+                const response = await fetch(`/drawing?count=${total}`);
+                if (!response.ok) {
+                    throw new Error(await response.text() || `HTTP ${response.status}`);
+                }
+
+                const [base64, key] = await response.json();
+                const row = list.appendChild(document.createElement("li"));
+                row.dataset.key = key;
+                const image = row.appendChild(document.createElement("img"));
+                image.onerror = () => {
+                    row.textContent = `Could not display drawing ${i + 1}: PNG decoding failed.`;
+                };
+                image.src = `data:image/png;base64,${base64}`;
+                image.alt = `Drawing ${i + 1}`;
+            } catch (error) {
+                list.appendChild(document.createElement("li")).textContent =
+                    `Could not load drawing ${i + 1}: ${error.message}`;
+                break;
+            }
+        }
+    </script>
 </body>
 </html>
 )HTML";
@@ -186,8 +217,8 @@ static bool init_server(esp_netif_t*& ap) {
     wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
     SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
 
-    SSID = "BIDON_" + std::to_string(static_cast<uint16_t>(esp_random()));
-    PWD = std::to_string(esp_random());
+    SSID = "BIDON_1234"; // + std::to_string(static_cast<uint16_t>(esp_random()));
+    PWD = "12345678"; // std::to_string(esp_random());
 
     wifi_config_t wifi_config{};
     std::memcpy(wifi_config.ap.ssid, SSID.c_str(), SSID.length());
