@@ -5,11 +5,11 @@
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "nvs_map.h"
-#include "ui/alert.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
 #include "ui/drawboard.h"
+#include "ui/drawboard_alert.h"
 #include "ui/storage_full_alert.h"
 #include "ui/drawboard_setup.h"
 #include "ui/tutorial_info.h"
@@ -37,10 +37,24 @@ void UI::select(const int node_id) {
 
     for (const auto& node : screen_node->second) {
         if (node.node_id == node_id) {
-            if (auto* storage_alert = dynamic_cast<UIStorageFullAlert*>(node.to)) {
-                setActiveScreen(storage_alert->destination());
+            if (const auto* next_drawboard = dynamic_cast<UIDrawboard*>(node.to)) {
+                int drawings_count = 0;
+                nvs_iterator_t iterator = nullptr;
+                auto err = nvs_entry_find(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_TYPE_BLOB, &iterator);
+                while (err == ESP_OK && drawings_count < MaxDrawings) {
+                    drawings_count++;
+                    err = nvs_entry_next(&iterator);
+                }
+                nvs_release_iterator(iterator);
+                if (err != ESP_ERR_NVS_NOT_FOUND) {
+                    drawings_count = MaxDrawings;
+                }
+                if (drawings_count >= MaxDrawings) {
+                    setActiveScreen(next_drawboard->getAlertRef());
+                    return;
+                }
             }
-            else if (node.to) {
+            if (node.to) {
                 setActiveScreen(*node.to);
             }
             return;
@@ -153,7 +167,7 @@ void UI::draw() {
             back();
         }
     }
-    else if (auto* alert = dynamic_cast<UIAlert*>(active_screen_)) {
+    else if (auto* alert = dynamic_cast<UIDrawboardAlert*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             back();
         }
@@ -164,6 +178,19 @@ void UI::draw() {
             }
             else {
                 alert->onRightSelected();
+                select(1);
+            }
+        }
+    }
+    else if (dynamic_cast<UIStorageFullAlert*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            if (current_hw_state_.pot_left_perc <= 50) {
+                select(0);
+            }
+            else {
                 select(1);
             }
         }

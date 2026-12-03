@@ -3,15 +3,12 @@
 #include "alert.h"
 
 class UIStorageFullAlert : public UIAlert {
-    Canvas& drawboard_screen_;
-    bool (*drawings_full_)();
-
 public:
-    UIStorageFullAlert(Canvas& drawboard_screen, bool (*drawings_full)());
+    UIStorageFullAlert();
 
-    Canvas& destination();
+    void onLeftSelected() override {
+    }
 
-    void onLeftSelected() override {}
-
-    void onRightSelected() override {}
+    void onRightSelected() override {
+    }
 };

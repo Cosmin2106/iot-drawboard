@@ -5,7 +5,8 @@
 #include "hw_peripherals.h"
 #include "u8g2.h"
 
-UIDrawboard::UIDrawboard() : Canvas(false, "") {
+UIDrawboard::UIDrawboard(UIStorageFullAlert& storage_full_alert) :
+    Canvas(false, ""), alert_(storage_full_alert) {
 }
 
 void UIDrawboard::draw() {
