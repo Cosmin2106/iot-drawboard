@@ -14,9 +14,11 @@ adc_channel_t HWPeripherals::channel_ct1_{};
 adc_channel_t HWPeripherals::channel_ct2_{};
 max17048_handle_t HWPeripherals::bat_gauge_{};
 HWPeripherals::ServerState HWPeripherals::server_state = SERVER_OFF;
+HWPeripherals::P2PState HWPeripherals::p2p_state = P2P_STOPPED;
 
 portMUX_TYPE HWPeripherals::hw_mux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE HWPeripherals::srv_mux = portMUX_INITIALIZER_UNLOCKED;
+portMUX_TYPE HWPeripherals::p2p_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool HWPeripherals::trigger_left_pressed{};
 bool HWPeripherals::trigger_right_pressed{};

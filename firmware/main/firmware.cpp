@@ -21,6 +21,7 @@
 #include "utils/conn_utils.h"
 
 // TODO: disable -Og compiler flag
+// TODO: refuse to start if battery is lower than 5%
 
 static void init_ui() {
     uint8_t tutorial_on = 1;

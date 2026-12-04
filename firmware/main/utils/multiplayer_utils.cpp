@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 #include "esp_event.h"
@@ -93,10 +94,6 @@ static bool init_espnow(const bool is_hosting) {
     broadcast_peer.ifidx = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
     SRV_ERROR_CHECK(esp_now_add_peer(&broadcast_peer));
 
-    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
-    HWPeripherals::p2p_state = is_hosting ? HWPeripherals::P2P_HOSTING : HWPeripherals::P2P_JOINING;
-    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
-
     return true;
 }
 
@@ -122,17 +119,25 @@ static void espnow_task(const void* arg) {
     const bool started = init_espnow(is_hosting);
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
-    if (const bool stopping = HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING; !stopping) {
-        HWPeripherals::server_state = started ? HWPeripherals::SERVER_RUNNING : HWPeripherals::SERVER_ERROR;
+    const bool stopping = HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING;
+    if (started && !stopping) {
+        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+        HWPeripherals::p2p_state = is_hosting ? HWPeripherals::P2P_HOSTING : HWPeripherals::P2P_JOINING;
+        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+        HWPeripherals::server_state = HWPeripherals::SERVER_RUNNING;
     }
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
 
     constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     constexpr uint8_t announcement[] = {ANNOUNCE};
+    constexpr uint8_t host_accept[] = {ACCEPT};
+
     const auto iface = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
     TickType_t last_announce = xTaskGetTickCount() - AnnounceInterval;
+    std::optional<std::array<uint8_t, ESP_NOW_ETH_ALEN>> pending_peer;
+    bool accept_pending = false;
 
-    while (started) {
+    while (started && !stopping) {
         portENTER_CRITICAL(&HWPeripherals::p2p_mux);
         const auto p2p_state = HWPeripherals::p2p_state;
         portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
@@ -143,7 +148,7 @@ static void espnow_task(const void* arg) {
         const auto now = xTaskGetTickCount();
         auto wait = AnnounceInterval;
 
-        if (is_hosting && p2p_state == HWPeripherals::P2P_HOSTING) {
+        if (p2p_state == HWPeripherals::P2P_HOSTING) {
             if (now - last_announce >= AnnounceInterval) {
                 send_packet(broadcast, announcement, sizeof(announcement), iface);
                 last_announce = now;
@@ -165,47 +170,60 @@ static void espnow_task(const void* arg) {
         if (pdTRUE != xQueueReceive(espnow_queue, &event, wait)) {
             continue;
         }
+        bool should_connect = false;
         switch (event.id) {
-        case ESPNOW_SEND_CB: {
-            // TODO:
+        case ESPNOW_SEND_CB:
+            if (p2p_state == HWPeripherals::P2P_HOSTING && accept_pending &&
+                std::ranges::equal(event.info.send_cb.mac_addr, *pending_peer)) {
+                accept_pending = false;
+                should_connect = event.info.send_cb.status == ESP_NOW_SEND_SUCCESS;
+            }
             break;
-        }
         case ESPNOW_RECV_CB: {
-            const uint8_t packet_type = event.info.recv_cb.data[0];
-            std::free(event.info.recv_cb.data);
+            const auto& recv = event.info.recv_cb;
 
-            if (is_hosting && packet_type == JOIN) {
-                constexpr uint8_t response[] = {ACCEPT};
-                if (send_packet(event.info.recv_cb.mac_addr, response, sizeof(response), iface)) {
-                    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
-                    HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
-                    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+            if (
+                const uint8_t packet_type = recv.data[0];
+                p2p_state == HWPeripherals::P2P_HOSTING &&
+                packet_type == JOIN &&
+                !accept_pending &&
+                (!pending_peer || std::ranges::equal(recv.mac_addr, *pending_peer))
+            ) {
+                if (send_packet(recv.mac_addr, host_accept, sizeof(host_accept), iface)) {
+                    std::ranges::copy(recv.mac_addr, pending_peer.emplace().begin());
+                    accept_pending = true;
                 }
             }
-            else if (!is_hosting && p2p_state != HWPeripherals::P2P_CONNECTED && packet_type == ANNOUNCE) {
+            else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ANNOUNCE) {
                 std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr{};
-                std::memcpy(mac_addr.data(), event.info.recv_cb.mac_addr, mac_addr.size());
+                std::memcpy(mac_addr.data(), recv.mac_addr, mac_addr.size());
+                const auto received_at = xTaskGetTickCount();
                 if (const auto host = std::ranges::find(hosts_list, mac_addr, &DiscoveredHost::mac_addr);
                     host != hosts_list.end()) {
-                    host->last_seen = xTaskGetTickCount();
+                    host->last_seen = received_at;
                 }
                 else {
-                    hosts_list.push_back({.mac_addr = mac_addr, .last_seen = xTaskGetTickCount()});
+                    hosts_list.push_back({.mac_addr = mac_addr, .last_seen = received_at});
                 }
             }
-            else if (!is_hosting && p2p_state != HWPeripherals::P2P_CONNECTED && packet_type == ACCEPT &&
-                esp_now_is_peer_exist(event.info.recv_cb.mac_addr)) {
-                portENTER_CRITICAL(&HWPeripherals::p2p_mux);
-                HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
-                portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+            else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ACCEPT) {
+                should_connect = esp_now_is_peer_exist(recv.mac_addr);
             }
+            std::free(recv.data);
             break;
         }
-        default:
-            // Ignore unknown message IDs
-            break;
+        }
+
+        if (should_connect) {
+            portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+            if (HWPeripherals::p2p_state == p2p_state) {
+                HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
+            }
+            portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
         }
     }
+
+    // TODO: based on the list selection, send JOIN to one of the hosts that appear there
 
     hosts_list.clear();
     esp_now_deinit();
@@ -216,9 +234,25 @@ static void espnow_task(const void* arg) {
     if (err == ESP_OK || err == ESP_ERR_WIFI_NOT_INIT) {
         err = esp_event_loop_delete_default();
     }
+    if (espnow_queue) {
+        espnow_event_t event{};
+        while (pdTRUE == xQueueReceive(espnow_queue, &event, 0)) {
+            if (event.id == ESPNOW_RECV_CB) {
+                std::free(event.info.recv_cb.data);
+            }
+        }
+        vQueueDelete(espnow_queue);
+        espnow_queue = nullptr;
+    }
 
+    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+    HWPeripherals::p2p_state = HWPeripherals::P2P_STOPPED;
+    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
-    HWPeripherals::server_state = err == ESP_OK ? HWPeripherals::SERVER_OFF : HWPeripherals::SERVER_ERROR;
+    HWPeripherals::server_state =
+        err == ESP_OK && (started || HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING)
+            ? HWPeripherals::SERVER_OFF
+            : HWPeripherals::SERVER_ERROR;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     vTaskDelete(nullptr);
 }
