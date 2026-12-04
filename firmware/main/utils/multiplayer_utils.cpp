@@ -1,0 +1,224 @@
+#include "utils/multiplayer_utils.h"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <vector>
+
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "hal_extensions.h"
+#include "hw_peripherals.h"
+#include "driver/gpio.h"
+#include "utils/conn_utils.h"
+
+namespace {
+    struct DiscoveredHost {
+        std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr;
+        TickType_t last_seen;
+    };
+}
+
+static QueueHandle_t espnow_queue = nullptr;
+
+static std::vector<DiscoveredHost> hosts_list;
+
+static bool send_packet(const uint8_t* peer_mac, const uint8_t* packet, size_t p_len, const wifi_interface_t iface) {
+    if (!esp_now_is_peer_exist(peer_mac)) {
+        esp_now_peer_info_t peer_info{};
+        std::memcpy(peer_info.peer_addr, peer_mac, sizeof(peer_info.peer_addr));
+        peer_info.ifidx = iface;
+        if (ESP_OK != esp_now_add_peer(&peer_info)) {
+            return false;
+        }
+    }
+    return ESP_OK == esp_now_send(peer_mac, packet, p_len);
+}
+
+static void espnow_send_cb(const esp_now_send_info_t* tx_info, const esp_now_send_status_t status) {
+    if (!tx_info || !tx_info->des_addr) {
+        return;
+    }
+
+    espnow_event_t event{};
+    event.id = ESPNOW_SEND_CB;
+    event.info.send_cb.status = status;
+    std::memcpy(event.info.send_cb.mac_addr, tx_info->des_addr, ESP_NOW_ETH_ALEN);
+    xQueueSend(espnow_queue, &event, 0);
+}
+
+static void espnow_recv_cb(const esp_now_recv_info_t* recv_info, const uint8_t* data, const int len) {
+    if (!recv_info || !recv_info->src_addr || !data || len <= 0) {
+        return;
+    }
+
+    espnow_event_t event{};
+    event.id = ESPNOW_RECV_CB;
+    event.info.recv_cb.data = static_cast<uint8_t*>(std::malloc(len));
+    if (!event.info.recv_cb.data) {
+        return;
+    }
+    event.info.recv_cb.data_len = len;
+    std::memcpy(event.info.recv_cb.mac_addr, recv_info->src_addr, ESP_NOW_ETH_ALEN);
+    std::memcpy(event.info.recv_cb.data, data, len);
+    if (pdTRUE != xQueueSend(espnow_queue, &event, 0)) {
+        std::free(event.info.recv_cb.data);
+    }
+}
+
+static bool init_espnow(const bool is_hosting) {
+    if (SSID.empty() && !refresh_conn_data()) {
+        return false;
+    }
+
+    SRV_ERROR_CHECK(esp_netif_init());
+    SRV_ERROR_CHECK(esp_event_loop_create_default());
+    const wifi_init_config_t wifi_init = WIFI_INIT_CONFIG_DEFAULT();
+    SRV_ERROR_CHECK(esp_wifi_init(&wifi_init));
+    SRV_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    SRV_ERROR_CHECK(esp_wifi_set_mode(is_hosting ? WIFI_MODE_AP : WIFI_MODE_STA));
+    SRV_ERROR_CHECK(esp_wifi_start());
+    SRV_ERROR_CHECK(esp_wifi_set_channel(ESPNOWChannel, WIFI_SECOND_CHAN_NONE));
+
+    espnow_queue = xQueueCreate(8, sizeof(espnow_event_t));
+    SRV_ERROR_CHECK(espnow_queue == nullptr ? ESP_FAIL : ESP_OK);
+
+    SRV_ERROR_CHECK(esp_now_init());
+    SRV_ERROR_CHECK(esp_now_register_send_cb(espnow_send_cb));
+    SRV_ERROR_CHECK(esp_now_register_recv_cb(espnow_recv_cb));
+
+    esp_now_peer_info_t broadcast_peer{};
+    std::memset(broadcast_peer.peer_addr, 0xFF, sizeof(broadcast_peer.peer_addr));
+    broadcast_peer.ifidx = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
+    SRV_ERROR_CHECK(esp_now_add_peer(&broadcast_peer));
+
+    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+    HWPeripherals::p2p_state = is_hosting ? HWPeripherals::P2P_HOSTING : HWPeripherals::P2P_JOINING;
+    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+
+    return true;
+}
+
+static void blinking_task(void*) {
+    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+    auto p2p_state = HWPeripherals::p2p_state;
+    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+
+    while (p2p_state == HWPeripherals::P2P_HOSTING) {
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
+        vTaskDelay(pdMS_TO_TICKS(50));
+        ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+        vTaskDelay(pdMS_TO_TICKS(1500));
+
+        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+        p2p_state = HWPeripherals::p2p_state;
+        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+    }
+}
+
+static void espnow_task(const void* arg) {
+    const bool is_hosting = *static_cast<const bool*>(arg);
+    const bool started = init_espnow(is_hosting);
+
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    if (const bool stopping = HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING; !stopping) {
+        HWPeripherals::server_state = started ? HWPeripherals::SERVER_RUNNING : HWPeripherals::SERVER_ERROR;
+    }
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+
+    constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    constexpr uint8_t announcement[] = {ANNOUNCE};
+    const auto iface = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
+    TickType_t last_announce = xTaskGetTickCount() - AnnounceInterval;
+
+    while (started) {
+        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+        const auto p2p_state = HWPeripherals::p2p_state;
+        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+        if (p2p_state == HWPeripherals::P2P_STOPPED) {
+            break;
+        }
+
+        const auto now = xTaskGetTickCount();
+        auto wait = AnnounceInterval;
+
+        if (is_hosting && p2p_state == HWPeripherals::P2P_HOSTING) {
+            if (now - last_announce >= AnnounceInterval) {
+                send_packet(broadcast, announcement, sizeof(announcement), iface);
+                last_announce = now;
+            }
+            wait = AnnounceInterval - (now - last_announce);
+        }
+        else if (!is_hosting) {
+            std::erase_if(hosts_list, [now, &wait](const DiscoveredHost& host) {
+                const auto age = now - host.last_seen;
+                if (age >= HostTimeout) {
+                    return true;
+                }
+                wait = std::min(wait, HostTimeout - age);
+                return false;
+            });
+        }
+
+        espnow_event_t event{};
+        if (pdTRUE != xQueueReceive(espnow_queue, &event, wait)) {
+            continue;
+        }
+        switch (event.id) {
+        case ESPNOW_SEND_CB: {
+            // TODO:
+            break;
+        }
+        case ESPNOW_RECV_CB: {
+            const uint8_t packet_type = event.info.recv_cb.data[0];
+            std::free(event.info.recv_cb.data);
+
+            if (is_hosting && packet_type == JOIN) {
+                constexpr uint8_t response[] = {ACCEPT};
+                if (send_packet(event.info.recv_cb.mac_addr, response, sizeof(response), iface)) {
+                    portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+                    HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
+                    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+                }
+            }
+            else if (!is_hosting && p2p_state != HWPeripherals::P2P_CONNECTED && packet_type == ANNOUNCE) {
+                std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr{};
+                std::memcpy(mac_addr.data(), event.info.recv_cb.mac_addr, mac_addr.size());
+                if (const auto host = std::ranges::find(hosts_list, mac_addr, &DiscoveredHost::mac_addr);
+                    host != hosts_list.end()) {
+                    host->last_seen = xTaskGetTickCount();
+                }
+                else {
+                    hosts_list.push_back({.mac_addr = mac_addr, .last_seen = xTaskGetTickCount()});
+                }
+            }
+            else if (!is_hosting && p2p_state != HWPeripherals::P2P_CONNECTED && packet_type == ACCEPT &&
+                esp_now_is_peer_exist(event.info.recv_cb.mac_addr)) {
+                portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+                HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
+                portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+            }
+            break;
+        }
+        default:
+            // Ignore unknown message IDs
+            break;
+        }
+    }
+
+    hosts_list.clear();
+    esp_now_deinit();
+    esp_err_t err = esp_wifi_stop();
+    if (err == ESP_OK) {
+        err = esp_wifi_deinit();
+    }
+    if (err == ESP_OK || err == ESP_ERR_WIFI_NOT_INIT) {
+        err = esp_event_loop_delete_default();
+    }
+
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    HWPeripherals::server_state = err == ESP_OK ? HWPeripherals::SERVER_OFF : HWPeripherals::SERVER_ERROR;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    vTaskDelete(nullptr);
+}

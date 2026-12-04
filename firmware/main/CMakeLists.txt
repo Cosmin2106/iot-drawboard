@@ -7,5 +7,5 @@ file(GLOB_RECURSE SOURCES
 idf_component_register(
         SRCS ${SOURCES}
         INCLUDE_DIRS "include"
-        REQUIRES esp_adc esp_driver_gpio esp_driver_i2c esp_wifi esp_event esp_netif nvs_flash esp_http_server u8g2 freertos mbedtls
+        REQUIRES esp_adc esp_driver_gpio esp_driver_i2c esp_http_server esp_event esp_netif esp_wifi nvs_flash u8g2 freertos mbedtls
 )

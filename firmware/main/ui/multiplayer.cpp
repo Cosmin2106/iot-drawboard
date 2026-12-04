@@ -2,17 +2,24 @@
 
 #include <algorithm>
 
-#include "download_utils.h"
 #include "hw_peripherals.h"
+#include "utils/download_utils.h"
 #include "u8g2.h"
 
-UIMultiplayer::UIMultiplayer(const bool is_hosting) : Canvas(true, is_hosting ? "HOSTING" : "JOINING") {
-    if (!is_hosting) {
-        message_ = SSID.empty() ? "SSID unavailable" : "Name: " + SSID + "\nWaiting for host ...";
+UIMultiplayer::UIMultiplayer(const bool is_hosting) :
+    Canvas(true, is_hosting ? "HOSTING" : "JOINING"), hosting_(is_hosting) {
+    if (is_hosting) {
+        message_ = SSID.empty() ? "SSID unavailable" : "Name: " + SSID + "\n\nWaiting ...";
     }
 }
 
-// TODO: new task for searching and connecting
+void UIMultiplayer::startServer() {
+
+}
+
+void UIMultiplayer::stopServer() {
+
+}
 
 void UIMultiplayer::draw() {
     if (!isFocused()) {

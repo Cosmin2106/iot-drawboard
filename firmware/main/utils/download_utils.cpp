@@ -1,15 +1,12 @@
-#include "download_utils.h"
+#include "utils/download_utils.h"
 
 #include <charconv>
-#include <cinttypes>
-#include <cstdio>
 #include <cstring>
 #include <memory>
 
 #include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_netif.h"
-#include "esp_random.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
 #include "freertos/task.h"
@@ -291,40 +288,6 @@ static esp_err_t http_delete_drawing(httpd_req_t* req) {
     total_drawings = remaining;
     ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
     return httpd_resp_send(req, nullptr, 0);
-}
-
-bool refresh_conn_data() {
-    char ssid_suffix[6];
-    char pwd[11];
-    size_t ssid_suffix_size = sizeof(ssid_suffix);
-    size_t pwd_size = sizeof(pwd);
-    nvs_handle_t read_handle;
-    if (
-        const auto err = nvs_open(RF_NAMESPACE, NVS_READONLY, &read_handle);
-        err == ESP_OK &&
-        nvs_get_str(read_handle, SSID_KEY, ssid_suffix, &ssid_suffix_size) == ESP_OK &&
-        nvs_get_str(read_handle, PWD_KEY, pwd, &pwd_size) == ESP_OK
-    ) {
-        nvs_close(read_handle);
-    }
-    else if (err == ESP_ERR_NVS_NOT_FOUND) {
-        std::snprintf(ssid_suffix, sizeof(ssid_suffix), "%05" PRIu16, static_cast<uint16_t>(esp_random()));
-        std::snprintf(pwd, sizeof(pwd), "%010" PRIu32, esp_random());
-        nvs_handle_t write_handle;
-        if (ESP_OK == nvs_open(RF_NAMESPACE, NVS_READWRITE, &write_handle)) {
-            SRV_ERROR_CHECK(nvs_set_str(write_handle, SSID_KEY, ssid_suffix));
-            SRV_ERROR_CHECK(nvs_set_str(write_handle, PWD_KEY, pwd));
-            SRV_ERROR_CHECK(nvs_commit(write_handle));
-            nvs_close(write_handle);
-        }
-    }
-    else {
-        SRV_ERROR_CHECK(ESP_FAIL);
-    }
-
-    SSID = std::string("BIDON_") + ssid_suffix;
-    PWD = std::string(pwd);
-    return true;
 }
 
 static bool init_server(esp_netif_t*& ap) {

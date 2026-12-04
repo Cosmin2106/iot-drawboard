@@ -24,10 +24,20 @@ public:
         SERVER_ERROR
     };
 
+    enum P2PState {
+        P2P_STOPPED,
+        P2P_JOINING,
+        P2P_HOSTING,
+        P2P_CONNECTED
+    };
+
     static ServerState server_state;
+
+    static P2PState p2p_state;
 
     static portMUX_TYPE hw_mux;
     static portMUX_TYPE srv_mux;
+    static portMUX_TYPE p2p_mux;
 
     static bool trigger_left_pressed;
     static bool trigger_right_pressed;

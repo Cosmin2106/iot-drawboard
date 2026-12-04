@@ -1,0 +1,42 @@
+#pragma once
+
+#include "esp_now.h"
+#include "portmacro.h"
+#include "freertos/projdefs.h"
+
+constexpr int ESPNOWChannel = 1;
+constexpr TickType_t AnnounceInterval = pdMS_TO_TICKS(250);
+constexpr TickType_t HostTimeout = pdMS_TO_TICKS(1000);
+
+enum : uint8_t {
+    ANNOUNCE = 1,
+    JOIN,
+    ACCEPT,
+    CURSOR
+};
+
+typedef enum {
+    ESPNOW_SEND_CB,
+    ESPNOW_RECV_CB,
+} espnow_event_id_t;
+
+typedef struct {
+    uint8_t mac_addr[ESP_NOW_ETH_ALEN];
+    esp_now_send_status_t status;
+} espnow_event_send_cb_t;
+
+typedef struct {
+    uint8_t mac_addr[ESP_NOW_ETH_ALEN];
+    uint8_t* data;
+    int data_len;
+} espnow_event_recv_cb_t;
+
+typedef union {
+    espnow_event_send_cb_t send_cb;
+    espnow_event_recv_cb_t recv_cb;
+} espnow_event_info_t;
+
+typedef struct {
+    espnow_event_id_t id;
+    espnow_event_info_t info;
+} espnow_event_t;
