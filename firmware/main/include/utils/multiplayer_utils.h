@@ -43,6 +43,7 @@ typedef struct {
 
 typedef struct {
     TaskHandle_t *blink_task_handle;
+    TaskHandle_t *p2p_task_handle;
     bool is_hosting;
 } p2p_task_params_t;
 

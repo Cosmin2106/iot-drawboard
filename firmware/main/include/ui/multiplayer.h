@@ -12,7 +12,7 @@ public:
 
     void startServer();
 
-    void stopServer();
+    void stopServer() const;
 
     void draw() override;
 };

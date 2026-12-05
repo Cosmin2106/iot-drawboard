@@ -26,29 +26,29 @@ void UIMultiplayer::startServer() {
     HWPeripherals::server_state = HWPeripherals::SERVER_INITIALIZING;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     draw(); // Update intermediate UI text
-    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, nullptr, 0, &blink_task_handle_)) {
-        std::abort();
-    }
-    static p2p_task_params_t params = {
+    static p2p_task_params_t params{};
+    params = {
         .blink_task_handle = &blink_task_handle_,
+        .p2p_task_handle = &p2p_task_handle_,
         .is_hosting = hosting_
     };
+    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, &p2p_task_handle_, 0, &blink_task_handle_)) {
+        std::abort();
+    }
     if (pdPASS != xTaskCreate(espnow_task, "p2p", P2PTaskStackSize, &params, 2, &p2p_task_handle_)) {
         std::abort();
     }
 }
 
-void UIMultiplayer::stopServer() {
-    if (!p2p_task_handle_) {
-        return;
-    }
+void UIMultiplayer::stopServer() const {
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
-    HWPeripherals::server_state = HWPeripherals::SERVER_STOPPING;
+    if (p2p_task_handle_) {
+        HWPeripherals::server_state = HWPeripherals::SERVER_STOPPING;
+        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+        HWPeripherals::p2p_state = HWPeripherals::P2P_STOPPED;
+        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+    }
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
-
-    xTaskNotifyGive(p2p_task_handle_);
-    p2p_task_handle_ = nullptr;
-    blink_task_handle_ = nullptr;
 }
 
 void UIMultiplayer::draw() {

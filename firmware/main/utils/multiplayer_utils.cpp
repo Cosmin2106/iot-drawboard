@@ -96,8 +96,9 @@ static bool init_espnow(const bool is_hosting) {
     return true;
 }
 
-void blinking_task(void*) {
+void blinking_task(void* arg) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const auto p2p_task_handle = *static_cast<TaskHandle_t*>(arg);
 
     portENTER_CRITICAL(&HWPeripherals::p2p_mux);
     auto p2p_state = HWPeripherals::p2p_state;
@@ -113,10 +114,12 @@ void blinking_task(void*) {
         p2p_state = HWPeripherals::p2p_state;
         portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
     }
+    xTaskNotifyGive(p2p_task_handle);
+    vTaskDelete(nullptr);
 }
 
 void espnow_task(void* arg) {
-    const auto [blink_task_handle, is_hosting] = *static_cast<p2p_task_params_t*>(arg);
+    const auto [blink_task_handle, p2p_task_handle, is_hosting] = *static_cast<p2p_task_params_t*>(arg);
     const bool started = init_espnow(is_hosting);
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
@@ -226,8 +229,6 @@ void espnow_task(void* arg) {
         }
     }
 
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-
     hosts_list.clear();
     esp_now_deinit();
     esp_err_t err = esp_wifi_stop();
@@ -251,7 +252,12 @@ void espnow_task(void* arg) {
     portENTER_CRITICAL(&HWPeripherals::p2p_mux);
     HWPeripherals::p2p_state = HWPeripherals::P2P_STOPPED;
     portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    *blink_task_handle = nullptr;
+    *p2p_task_handle = nullptr;
     HWPeripherals::server_state =
         err == ESP_OK && (started || HWPeripherals::server_state == HWPeripherals::SERVER_STOPPING)
             ? HWPeripherals::SERVER_OFF
