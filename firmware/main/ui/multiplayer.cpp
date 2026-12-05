@@ -1,6 +1,7 @@
 #include "ui/multiplayer.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "hw_peripherals.h"
 #include "utils/conn_utils.h"
@@ -32,7 +33,8 @@ void UIMultiplayer::startServer() {
         .p2p_task_handle = &p2p_task_handle_,
         .is_hosting = hosting_
     };
-    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, &p2p_task_handle_, 0, &blink_task_handle_)) {
+    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, &p2p_task_handle_, 0,
+                              &blink_task_handle_)) {
         std::abort();
     }
     if (pdPASS != xTaskCreate(espnow_task, "p2p", P2PTaskStackSize, &params, 2, &p2p_task_handle_)) {
@@ -97,8 +99,6 @@ void UIMultiplayer::draw() {
     case HWPeripherals::SERVER_RUNNING: {
         if (hosting_) {
             display_text(SSID.empty() ? "SSID unavailable" : "Name: " + SSID + "\n\nWaiting ...");
-        } else {
-            // TODO: move to the list
         }
         break;
     }
@@ -111,4 +111,30 @@ void UIMultiplayer::draw() {
     }
 
     endDraw();
+}
+
+UIHostsList::UIHostsList(const UIMultiplayer& join_screen) :
+    UIList("HOSTS", {"Searching ..."}), join_screen_(join_screen) {
+}
+
+bool UIHostsList::refresh() {
+    {
+        std::lock_guard lock(hosts_mutex);
+        if (std::ranges::equal(hosts_list, hosts_, {}, &discovered_host_t::host_id)) {
+            return false;
+        }
+        hosts_.resize(hosts_list.size());
+        std::ranges::transform(hosts_list, hosts_.begin(), &discovered_host_t::host_id);
+    }
+
+    std::vector<std::string> labels;
+    labels.reserve(hosts_.size());
+    for (const auto& host_id : hosts_) {
+        labels.emplace_back(host_id.begin(), std::ranges::find(host_id, uint8_t{0}));
+    }
+    if (labels.empty()) {
+        labels.emplace_back("Searching ...");
+    }
+    setItems(std::move(labels));
+    return true;
 }

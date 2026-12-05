@@ -1,8 +1,13 @@
 #pragma once
 
+#include <array>
+#include <mutex>
+#include <vector>
+
 #include "esp_now.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "utils/conn_utils.h"
 
 constexpr int ESPNOWChannel = 1;
 constexpr TickType_t AnnounceInterval = pdMS_TO_TICKS(250);
@@ -46,6 +51,16 @@ typedef struct {
     TaskHandle_t *p2p_task_handle;
     bool is_hosting;
 } p2p_task_params_t;
+
+using p2p_host_id_t = std::array<uint8_t, SSIDLength>;
+
+typedef struct {
+    p2p_host_id_t host_id;
+    TickType_t last_seen;
+} discovered_host_t;
+
+extern std::vector<discovered_host_t> hosts_list;
+extern std::mutex hosts_mutex;
 
 void blinking_task(void*);
 

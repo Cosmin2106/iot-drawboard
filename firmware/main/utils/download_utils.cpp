@@ -17,10 +17,6 @@
 #include "nvs_map.h"
 #include "png.h"
 
-std::string SSID;
-std::string PWD;
-int err_line = 0;
-int err_code = 0;
 static int loaded_drawings = 0;
 static uint16_t total_drawings = 0;
 static nvs_iterator_t iterator = nullptr;

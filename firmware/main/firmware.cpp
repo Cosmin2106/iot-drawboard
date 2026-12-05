@@ -56,6 +56,8 @@ static void init_ui() {
     static UIDrawboardAlert save_drawing_alert;
     refresh_conn_data();
     static UIMultiplayer host_info(true);
+    static UIMultiplayer join_info(false);
+    static UIHostsList discovered_hosts(join_info);
     static UIDownload download;
     static UIBrightnessSetting brightness_setting;
     static UIDebugInfo debug_info;
@@ -63,7 +65,7 @@ static void init_ui() {
     UI::addScreen(menu_list, true, {
                       {0, nullptr, tutorial_on != 1 ? static_cast<Canvas*>(&drawboard_setup) : &drawboard_info},
                       {1, nullptr, &host_info},
-                      {2, nullptr, nullptr},
+                      {2, nullptr, &join_info},
                       {3, nullptr, &download},
                       {4, nullptr, &brightness_setting},
                       {5, nullptr, &debug_info}
@@ -80,6 +82,8 @@ static void init_ui() {
                       {1, &menu_list, &menu_list}
                   });
     UI::addScreen(host_info, false, {{0, &menu_list, nullptr}});
+    UI::addScreen(join_info, false, {{0, &menu_list, &discovered_hosts}});
+    UI::addScreen(discovered_hosts, false, {{0, &menu_list, nullptr}});
     UI::addScreen(download, false, {{0, &menu_list, nullptr}});
     UI::addScreen(brightness_setting, false, {{0, &menu_list, nullptr}});
     UI::addScreen(debug_info, false, {{0, &menu_list, nullptr}});

@@ -9,8 +9,13 @@ UIList::UIList(std::string title, std::vector<std::string> items) :
     Canvas(true, std::move(title)), items_(std::move(items)) {
 }
 
+void UIList::setItems(std::vector<std::string> items) {
+    items_ = std::move(items);
+    setCurrentPosition(position_);
+}
+
 void UIList::setCurrentPosition(const int pos) {
-    position_ = std::clamp(pos, 0, static_cast<int>(items_.size()) - 1);
+    position_ = std::clamp(pos, 0, std::max(0, static_cast<int>(items_.size()) - 1));
 }
 
 int UIList::getCurrentPosition() const {

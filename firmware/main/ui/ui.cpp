@@ -63,7 +63,14 @@ void UI::select(const int node_id) {
                 }
             }
             if (node.to) {
+                auto* multiplayer = dynamic_cast<UIMultiplayer*>(node.to);
+                if (multiplayer && current_hw_state_.server_state != HWPeripherals::SERVER_OFF) {
+                    return;
+                }
                 setActiveScreen(*node.to);
+                if (multiplayer) {
+                    multiplayer->startServer();
+                }
             }
             return;
         }
@@ -83,7 +90,8 @@ void UI::back() {
 }
 
 void UI::lazyDraw() {
-    if (current_hw_state_ != old_hw_state_ || change_screens_) {
+    if (auto* hosts = dynamic_cast<UIHostsList*>(active_screen_);
+        (hosts && hosts->refresh()) || current_hw_state_ != old_hw_state_ || change_screens_) {
         if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
             if (active_list->size()) {
                 active_list->setCurrentPosition(
@@ -133,7 +141,13 @@ void UI::draw() {
     current_hw_state_.bat_perc = static_cast<int>(HWPeripherals::bat_perc_raw);
     portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
-    if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
+    if (const auto* hosts = dynamic_cast<UIHostsList*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            hosts->stopServer();
+            back();
+        }
+    }
+    else if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             back();
         }
@@ -155,9 +169,13 @@ void UI::draw() {
             select(0);
         }
     }
-    else if (dynamic_cast<UIMultiplayer*>(active_screen_)) {
+    else if (auto* multiplayer = dynamic_cast<UIMultiplayer*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            multiplayer->stopServer();
             back();
+        }
+        else if (!multiplayer->isHosting() && current_hw_state_.server_state == HWPeripherals::SERVER_RUNNING) {
+            select(0);
         }
     }
     else if (dynamic_cast<UIDrawboardSetup*>(active_screen_)) {

@@ -1,6 +1,7 @@
 #pragma once
 
-#include "canvas.h"
+#include "list.h"
+#include "utils/multiplayer_utils.h"
 
 class UIMultiplayer : public Canvas {
     bool hosting_;
@@ -14,5 +15,19 @@ public:
 
     void stopServer() const;
 
+    [[nodiscard]] bool isHosting() const { return hosting_; }
+
     void draw() override;
+};
+
+class UIHostsList : public UIList {
+    const UIMultiplayer& join_screen_;
+    std::vector<p2p_host_id_t> hosts_;
+
+public:
+    explicit UIHostsList(const UIMultiplayer& join_screen);
+
+    bool refresh();
+
+    void stopServer() const { join_screen_.stopServer(); }
 };

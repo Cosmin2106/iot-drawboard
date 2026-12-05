@@ -13,7 +13,9 @@ class UIList : public Canvas {
     std::vector<std::string> items_;
 
 public:
-    UIList(std::string title, std::vector<std::string> items = {});
+    explicit UIList(std::string title, std::vector<std::string> items = {});
+
+    void setItems(std::vector<std::string> items);
 
     void setCurrentPosition(int pos);
 

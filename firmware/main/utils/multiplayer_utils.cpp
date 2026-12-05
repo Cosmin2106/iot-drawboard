@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -15,14 +17,10 @@
 #include "driver/gpio.h"
 #include "utils/conn_utils.h"
 
-typedef struct {
-    std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr;
-    TickType_t last_seen;
-} discovered_host_t;
-
 static QueueHandle_t espnow_queue = nullptr;
 
-static std::vector<discovered_host_t> hosts_list;
+std::vector<discovered_host_t> hosts_list;
+std::mutex hosts_mutex;
 
 static bool send_packet(const uint8_t* peer_mac, const uint8_t* packet, size_t p_len, const wifi_interface_t iface) {
     if (!esp_now_is_peer_exist(peer_mac)) {
@@ -134,8 +132,8 @@ void espnow_task(void* arg) {
 
     xTaskNotifyGive(*blink_task_handle);
 
-    constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-    constexpr uint8_t announcement[] = {ANNOUNCE};
+    uint8_t announce[SSIDLength + 1] = {ANNOUNCE};
+    std::snprintf(reinterpret_cast<char*>(announce + 1), SSIDLength, "%s", SSID.c_str());
     constexpr uint8_t host_accept[] = {ACCEPT};
 
     const auto iface = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
@@ -156,12 +154,14 @@ void espnow_task(void* arg) {
 
         if (p2p_state == HWPeripherals::P2P_HOSTING) {
             if (now - last_announce >= AnnounceInterval) {
-                send_packet(broadcast, announcement, sizeof(announcement), iface);
+                constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+                send_packet(broadcast, announce, sizeof(announce), iface);
                 last_announce = now;
             }
             wait = AnnounceInterval - (now - last_announce);
         }
         else if (!is_hosting) {
+            std::lock_guard lock(hosts_mutex);
             std::erase_if(hosts_list, [now, &wait](const discovered_host_t& host) {
                 const auto age = now - host.last_seen;
                 if (age >= HostTimeout) {
@@ -201,15 +201,16 @@ void espnow_task(void* arg) {
                 }
             }
             else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ANNOUNCE) {
-                std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr{};
-                std::memcpy(mac_addr.data(), recv.mac_addr, mac_addr.size());
+                p2p_host_id_t host_id{};
+                std::memcpy(host_id.data(), recv.data + 1, SSIDLength);
                 const auto received_at = xTaskGetTickCount();
-                if (const auto host = std::ranges::find(hosts_list, mac_addr, &discovered_host_t::mac_addr);
+                std::lock_guard lock(hosts_mutex);
+                if (const auto host = std::ranges::find(hosts_list, host_id, &discovered_host_t::host_id);
                     host != hosts_list.end()) {
                     host->last_seen = received_at;
                 }
                 else {
-                    hosts_list.push_back({.mac_addr = mac_addr, .last_seen = received_at});
+                    hosts_list.push_back({.host_id = host_id, .last_seen = received_at});
                 }
             }
             else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ACCEPT) {
@@ -229,7 +230,10 @@ void espnow_task(void* arg) {
         }
     }
 
-    hosts_list.clear();
+    {
+        std::lock_guard lock(hosts_mutex);
+        hosts_list.clear();
+    }
     esp_now_deinit();
     esp_err_t err = esp_wifi_stop();
     if (err == ESP_OK) {
