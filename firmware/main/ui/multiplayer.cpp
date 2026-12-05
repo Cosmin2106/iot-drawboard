@@ -3,22 +3,52 @@
 #include <algorithm>
 
 #include "hw_peripherals.h"
-#include "utils/download_utils.h"
+#include "utils/conn_utils.h"
+#include "utils/multiplayer_utils.h"
 #include "u8g2.h"
+
+static constexpr uint32_t P2PTaskStackSize = 8192;
+static constexpr uint32_t BlinkingTaskStackSize = 1024;
+static constexpr char P2PLoadingMessage[] = "Loading ...";
+static constexpr char P2PStoppingMessage[] = "Stopping ...";
 
 UIMultiplayer::UIMultiplayer(const bool is_hosting) :
     Canvas(true, is_hosting ? "HOSTING" : "JOINING"), hosting_(is_hosting) {
-    if (is_hosting) {
-        message_ = SSID.empty() ? "SSID unavailable" : "Name: " + SSID + "\n\nWaiting ...";
-    }
 }
 
 void UIMultiplayer::startServer() {
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    if (HWPeripherals::server_state != HWPeripherals::SERVER_OFF) {
+        portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+        return;
+    }
 
+    HWPeripherals::server_state = HWPeripherals::SERVER_INITIALIZING;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    draw(); // Update intermediate UI text
+    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, nullptr, 0, &blink_task_handle_)) {
+        std::abort();
+    }
+    static p2p_task_params_t params = {
+        .blink_task_handle = &blink_task_handle_,
+        .is_hosting = hosting_
+    };
+    if (pdPASS != xTaskCreate(espnow_task, "p2p", P2PTaskStackSize, &params, 2, &p2p_task_handle_)) {
+        std::abort();
+    }
 }
 
 void UIMultiplayer::stopServer() {
+    if (!p2p_task_handle_) {
+        return;
+    }
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    HWPeripherals::server_state = HWPeripherals::SERVER_STOPPING;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
 
+    xTaskNotifyGive(p2p_task_handle_);
+    p2p_task_handle_ = nullptr;
+    blink_task_handle_ = nullptr;
 }
 
 void UIMultiplayer::draw() {
@@ -33,18 +63,51 @@ void UIMultiplayer::draw() {
     const auto ascent = u8g2_GetAscent(&HWPeripherals::dd);
     const auto descent = u8g2_GetDescent(&HWPeripherals::dd);
     const int line_height = ascent - descent + 1;
-    int y = std::max(
-        contentTop() + ascent,
-        (contentTop() + height + ascent + descent - std::ranges::count(message_, '\n') * line_height) / 2
-    );
 
-    for (std::string::size_type start = 0; start < message_.size() && y < height; y += line_height) {
-        u8g2_DrawUTF8(&HWPeripherals::dd, 0, y, message_.c_str() + start);
-        const auto newline = message_.find('\n', start);
-        if (newline == std::string::npos) {
-            break;
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    const auto state = HWPeripherals::server_state;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+
+    auto display_text = [&](const std::string& text_src) {
+        std::string_view text(text_src);
+        std::string line;
+
+        int y = std::max(
+            contentTop() + ascent,
+            (contentTop() + height + ascent + descent) / 2 - std::ranges::count(text, '\n') * line_height / 2
+        );
+
+        while (y < height && !text.empty()) {
+            const auto delimiter = text.find('\n');
+            line.assign(text.substr(0, delimiter));
+            u8g2_DrawStr(&HWPeripherals::dd, 4, y, line.c_str());
+            if (delimiter == std::string_view::npos) {
+                break;
+            }
+            text.remove_prefix(delimiter + 1);
+            y += line_height;
         }
-        start = newline + 1;
+    };
+
+    switch (state) {
+    case HWPeripherals::SERVER_OFF:
+    case HWPeripherals::SERVER_INITIALIZING:
+        display_text(P2PLoadingMessage);
+        break;
+    case HWPeripherals::SERVER_RUNNING: {
+        if (hosting_) {
+            display_text(SSID.empty() ? "SSID unavailable" : "Name: " + SSID + "\n\nWaiting ...");
+        } else {
+            // TODO: move to the list
+        }
+        break;
+    }
+    case HWPeripherals::SERVER_STOPPING:
+        display_text(P2PStoppingMessage);
+        break;
+    default:
+        display_text("Error: " + std::to_string(err_line) + "-" + std::to_string(err_code));
+        break;
     }
 
     endDraw();

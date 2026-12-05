@@ -1,8 +1,8 @@
 #pragma once
 
 #include "esp_now.h"
-#include "portmacro.h"
-#include "freertos/projdefs.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 constexpr int ESPNOWChannel = 1;
 constexpr TickType_t AnnounceInterval = pdMS_TO_TICKS(250);
@@ -40,3 +40,12 @@ typedef struct {
     espnow_event_id_t id;
     espnow_event_info_t info;
 } espnow_event_t;
+
+typedef struct {
+    TaskHandle_t *blink_task_handle;
+    bool is_hosting;
+} p2p_task_params_t;
+
+void blinking_task(void*);
+
+void espnow_task(void*);

@@ -16,10 +16,17 @@
 #include "ui/list.h"
 #include "ui/multiplayer.h"
 
-UI::TrackedHWState UI::current_hw_state_{};
-UI::TrackedHWState UI::old_hw_state_{};
+UI::tracked_hw_state_t UI::current_hw_state_{
+    .trigger_left_pressed = false,
+    .trigger_right_pressed = false,
+    .pot_left_perc = -1,
+    .pot_right_perc = -1,
+    .bat_perc = -1,
+    .server_state = HWPeripherals::SERVER_OFF
+};
+UI::tracked_hw_state_t UI::old_hw_state_ = current_hw_state_;
 bool UI::change_screens_ = false;
-std::map<Canvas*, std::vector<UINode>> UI::ui_graph_{};
+std::map<Canvas*, std::vector<ui_node_t>> UI::ui_graph_{};
 
 void UI::setActiveScreen(Canvas& screen) {
     if (active_screen_) {

@@ -9,21 +9,20 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "freertos/task.h"
 #include "hal_extensions.h"
 #include "hw_peripherals.h"
 #include "driver/gpio.h"
 #include "utils/conn_utils.h"
 
-namespace {
-    struct DiscoveredHost {
-        std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr;
-        TickType_t last_seen;
-    };
-}
+typedef struct {
+    std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr;
+    TickType_t last_seen;
+} discovered_host_t;
 
 static QueueHandle_t espnow_queue = nullptr;
 
-static std::vector<DiscoveredHost> hosts_list;
+static std::vector<discovered_host_t> hosts_list;
 
 static bool send_packet(const uint8_t* peer_mac, const uint8_t* packet, size_t p_len, const wifi_interface_t iface) {
     if (!esp_now_is_peer_exist(peer_mac)) {
@@ -97,7 +96,9 @@ static bool init_espnow(const bool is_hosting) {
     return true;
 }
 
-static void blinking_task(void*) {
+void blinking_task(void*) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
     portENTER_CRITICAL(&HWPeripherals::p2p_mux);
     auto p2p_state = HWPeripherals::p2p_state;
     portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
@@ -114,8 +115,8 @@ static void blinking_task(void*) {
     }
 }
 
-static void espnow_task(const void* arg) {
-    const bool is_hosting = *static_cast<const bool*>(arg);
+void espnow_task(void* arg) {
+    const auto [blink_task_handle, is_hosting] = *static_cast<p2p_task_params_t*>(arg);
     const bool started = init_espnow(is_hosting);
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
@@ -127,6 +128,8 @@ static void espnow_task(const void* arg) {
         HWPeripherals::server_state = HWPeripherals::SERVER_RUNNING;
     }
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+
+    xTaskNotifyGive(*blink_task_handle);
 
     constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     constexpr uint8_t announcement[] = {ANNOUNCE};
@@ -156,7 +159,7 @@ static void espnow_task(const void* arg) {
             wait = AnnounceInterval - (now - last_announce);
         }
         else if (!is_hosting) {
-            std::erase_if(hosts_list, [now, &wait](const DiscoveredHost& host) {
+            std::erase_if(hosts_list, [now, &wait](const discovered_host_t& host) {
                 const auto age = now - host.last_seen;
                 if (age >= HostTimeout) {
                     return true;
@@ -198,7 +201,7 @@ static void espnow_task(const void* arg) {
                 std::array<uint8_t, ESP_NOW_ETH_ALEN> mac_addr{};
                 std::memcpy(mac_addr.data(), recv.mac_addr, mac_addr.size());
                 const auto received_at = xTaskGetTickCount();
-                if (const auto host = std::ranges::find(hosts_list, mac_addr, &DiscoveredHost::mac_addr);
+                if (const auto host = std::ranges::find(hosts_list, mac_addr, &discovered_host_t::mac_addr);
                     host != hosts_list.end()) {
                     host->last_seen = received_at;
                 }
@@ -223,7 +226,7 @@ static void espnow_task(const void* arg) {
         }
     }
 
-    // TODO: based on the list selection, send JOIN to one of the hosts that appear there
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
     hosts_list.clear();
     esp_now_deinit();

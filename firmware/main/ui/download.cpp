@@ -12,9 +12,9 @@
 #include "u8g2.h"
 
 static constexpr uint32_t DownloadTaskStackSize = 8192;
-static constexpr char StartMessage[] = "Press \"Select\"\nto start hotspot";
-static constexpr char LoadingMessage[] = "Loading ...";
-static constexpr char StoppingMessage[] = "Stopping ...";
+static constexpr char DWStartMessage[] = "Press \"Select\"\nto start hotspot";
+static constexpr char DWLoadingMessage[] = "Loading ...";
+static constexpr char DWStoppingMessage[] = "Stopping ...";
 
 UIDownload::UIDownload() : Canvas(true, "DOWNLOAD") {
 }
@@ -86,17 +86,17 @@ void UIDownload::draw() {
 
     switch (state) {
     case HWPeripherals::SERVER_OFF: {
-        display_text(StartMessage);
+        display_text(DWStartMessage);
         break;
     }
     case HWPeripherals::SERVER_INITIALIZING:
-        display_text(LoadingMessage);
+        display_text(DWLoadingMessage);
         break;
     case HWPeripherals::SERVER_RUNNING:
         display_text("Wi-Fi: " + SSID + "\nPass: " + PWD + "\nURL: http://10.0.0.1");
         break;
     case HWPeripherals::SERVER_STOPPING:
-        display_text(StoppingMessage);
+        display_text(DWStoppingMessage);
         break;
     default:
         display_text("Error: " + std::to_string(err_line) + "-" + std::to_string(err_code));

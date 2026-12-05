@@ -7,11 +7,11 @@
 #include "nvs_map.h"
 #include "u8g2.h"
 
-static constexpr char StartMessage[] = "Press \"Select\"\nto start";
+static constexpr char DWStartMessage[] = "Press \"Select\"\nto start";
 static constexpr char FollowupMessage[] = "Adjust screen\nbrightness";
 
 UIBrightnessSetting::UIBrightnessSetting() :
-    UIPotentiometersStatus("BRIGHT.", StartMessage, false, true) {
+    UIPotentiometersStatus("BRIGHT.", DWStartMessage, false, true) {
 }
 
 void UIBrightnessSetting::startSetting() {
@@ -29,7 +29,7 @@ void UIBrightnessSetting::stopSetting() {
     }
     saveBrightnessLevel();
     setting_active_ = false;
-    setMessage(StartMessage);
+    setMessage(DWStartMessage);
 }
 
 void UIBrightnessSetting::saveBrightnessLevel() const {

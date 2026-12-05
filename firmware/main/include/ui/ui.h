@@ -7,32 +7,33 @@
 #include "canvas.h"
 #include "hw_peripherals.h"
 
-struct UINode {
-    int node_id = 0;
-    Canvas* from = nullptr;
-    Canvas* to = nullptr;
-};
+typedef struct {
+    int node_id;
+    Canvas* from;
+    Canvas* to;
+} ui_node_t;
 
 class UI {
-    static struct TrackedHWState {
-        bool trigger_left_pressed = false;
-        bool trigger_right_pressed = false;
-        int pot_left_perc = -1;
-        int pot_right_perc = -1;
-        int bat_perc = -1;
-        HWPeripherals::ServerState server_state = HWPeripherals::SERVER_OFF;
+    typedef struct {
+        bool trigger_left_pressed;
+        bool trigger_right_pressed;
+        int pot_left_perc;
+        int pot_right_perc;
+        int bat_perc;
+        HWPeripherals::ServerState server_state;
+    } tracked_hw_state_t;
 
-        bool operator==(const TrackedHWState& other) const {
-            return trigger_left_pressed == other.trigger_left_pressed
-                && trigger_right_pressed == other.trigger_right_pressed
-                && pot_left_perc == other.pot_left_perc
-                && pot_right_perc == other.pot_right_perc
-                && bat_perc == other.bat_perc
-                && server_state == other.server_state;
-        }
-    } current_hw_state_, old_hw_state_;
+    friend bool operator==(const tracked_hw_state_t& left, const tracked_hw_state_t& right) {
+        return left.trigger_left_pressed == right.trigger_left_pressed
+            && left.trigger_right_pressed == right.trigger_right_pressed
+            && left.pot_left_perc == right.pot_left_perc
+            && left.pot_right_perc == right.pot_right_perc
+            && left.bat_perc == right.bat_perc
+            && left.server_state == right.server_state;
+    }
 
-    static std::map<Canvas*, std::vector<UINode>> ui_graph_;
+    static tracked_hw_state_t current_hw_state_, old_hw_state_;
+    static std::map<Canvas*, std::vector<ui_node_t>> ui_graph_;
     inline static Canvas* active_screen_ = nullptr;
     static bool change_screens_;
 
