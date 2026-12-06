@@ -211,8 +211,9 @@ void UI::draw() {
             select(0);
         }
     }
-    else if (dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
+    else if (const auto* setup = dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            setup->stopServer();
             back();
         }
         else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {

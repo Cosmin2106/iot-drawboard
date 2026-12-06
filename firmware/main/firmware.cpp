@@ -50,7 +50,7 @@ static void init_ui() {
                 nvs_close(write_handle);
             }
         });
-    static UIDrawboardSetup drawboard_setup;
+    static UIDrawboardSetup drawboard_setup_solo;
     static UIStorageFullAlert storage_full_alert;
     static UIDrawboard drawboard_solo(storage_full_alert, false);
     static UIDrawboardAlert save_drawing_alert;
@@ -58,6 +58,8 @@ static void init_ui() {
     static UIMultiplayer p2p_host(true);
     static UIMultiplayer p2p_join(false);
     static UIHostsList discovered_hosts(p2p_join);
+    static UIDrawboardSetup drawboard_setup_duo_host(&p2p_host);
+    static UIDrawboardSetup drawboard_setup_duo_join(&p2p_join);
     static UIDrawboard drawboard_duo_host(storage_full_alert, true);
     static UIDrawboard drawboard_duo_join(storage_full_alert, true);
     static UIDrawboardAlert save_duo_drawing_alert;
@@ -66,15 +68,15 @@ static void init_ui() {
     static UIDebugInfo debug_info;
 
     UI::addScreen(menu_list, true, {
-                      {0, nullptr, tutorial_on != 1 ? static_cast<Canvas*>(&drawboard_setup) : &drawboard_info},
+                      {0, nullptr, tutorial_on != 1 ? static_cast<Canvas*>(&drawboard_setup_solo) : &drawboard_info},
                       {1, nullptr, &p2p_host},
                       {2, nullptr, &p2p_join},
                       {3, nullptr, &download},
                       {4, nullptr, &brightness_setting},
                       {5, nullptr, &debug_info}
                   });
-    UI::addScreen(drawboard_info, false, {{0, &menu_list, &drawboard_setup}});
-    UI::addScreen(drawboard_setup, false, {{0, &menu_list, &drawboard_solo}});
+    UI::addScreen(drawboard_info, false, {{0, &menu_list, &drawboard_setup_solo}});
+    UI::addScreen(drawboard_setup_solo, false, {{0, &menu_list, &drawboard_solo}});
     UI::addScreen(drawboard_solo, false, {{0, &save_drawing_alert, nullptr}});
     UI::addScreen(save_drawing_alert, false, {
                       {0, &drawboard_solo, &menu_list},
@@ -84,9 +86,11 @@ static void init_ui() {
                       {0, &menu_list, &download},
                       {1, &menu_list, &menu_list}
                   });
-    UI::addScreen(p2p_host, false, {{0, &menu_list, &drawboard_duo_host}});
+    UI::addScreen(p2p_host, false, {{0, &menu_list, &drawboard_setup_duo_host}});
     UI::addScreen(p2p_join, false, {{0, &menu_list, &discovered_hosts}});
-    UI::addScreen(discovered_hosts, false, {{0, &menu_list, &drawboard_duo_join}});
+    UI::addScreen(discovered_hosts, false, {{0, &menu_list, &drawboard_setup_duo_join}});
+    UI::addScreen(drawboard_setup_duo_host, false, {{0, &menu_list, &drawboard_duo_host}});
+    UI::addScreen(drawboard_setup_duo_join, false, {{0, &menu_list, &drawboard_duo_join}});
     UI::addScreen(drawboard_duo_host, false, {{0, &p2p_host, &save_duo_drawing_alert}});
     UI::addScreen(drawboard_duo_join, false, {{0, &discovered_hosts, &save_duo_drawing_alert}});
     UI::addScreen(save_duo_drawing_alert, false, {
