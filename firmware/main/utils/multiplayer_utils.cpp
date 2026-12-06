@@ -4,7 +4,6 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
-#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -20,7 +19,7 @@
 static QueueHandle_t espnow_queue = nullptr;
 
 std::vector<discovered_host_t> hosts_list;
-std::mutex hosts_mutex;
+SemaphoreHandle_t hosts_mux = nullptr;
 
 static bool send_packet(const uint8_t* peer_mac, const uint8_t* packet, size_t p_len, const wifi_interface_t iface) {
     if (!esp_now_is_peer_exist(peer_mac)) {
@@ -66,6 +65,11 @@ static void espnow_recv_cb(const esp_now_recv_info_t* recv_info, const uint8_t* 
 }
 
 static bool init_espnow(const bool is_hosting) {
+    if (!hosts_mux) {
+        hosts_mux = xSemaphoreCreateMutex();
+        SRV_ERROR_CHECK(hosts_mux ? ESP_OK : ESP_ERR_NO_MEM);
+    }
+
     if (SSID.empty() && !refresh_conn_data()) {
         return false;
     }
@@ -161,7 +165,7 @@ void espnow_task(void* arg) {
             wait = AnnounceInterval - (now - last_announce);
         }
         else if (!is_hosting) {
-            std::lock_guard lock(hosts_mutex);
+            xSemaphoreTake(hosts_mux, portMAX_DELAY);
             std::erase_if(hosts_list, [now, &wait](const discovered_host_t& host) {
                 const auto age = now - host.last_seen;
                 if (age >= HostTimeout) {
@@ -170,6 +174,7 @@ void espnow_task(void* arg) {
                 wait = std::min(wait, HostTimeout - age);
                 return false;
             });
+            xSemaphoreGive(hosts_mux);
         }
 
         espnow_event_t event{};
@@ -204,7 +209,7 @@ void espnow_task(void* arg) {
                 p2p_host_id_t host_id{};
                 std::memcpy(host_id.data(), recv.data + 1, SSIDLength);
                 const auto received_at = xTaskGetTickCount();
-                std::lock_guard lock(hosts_mutex);
+                xSemaphoreTake(hosts_mux, portMAX_DELAY);
                 if (const auto host = std::ranges::find(hosts_list, host_id, &discovered_host_t::host_id);
                     host != hosts_list.end()) {
                     host->last_seen = received_at;
@@ -212,6 +217,7 @@ void espnow_task(void* arg) {
                 else {
                     hosts_list.push_back({.host_id = host_id, .last_seen = received_at});
                 }
+                xSemaphoreGive(hosts_mux);
             }
             else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ACCEPT) {
                 should_connect = esp_now_is_peer_exist(recv.mac_addr);
@@ -230,9 +236,9 @@ void espnow_task(void* arg) {
         }
     }
 
-    {
-        std::lock_guard lock(hosts_mutex);
+    if (hosts_mux && pdTRUE == xSemaphoreTake(hosts_mux, portMAX_DELAY)) {
         hosts_list.clear();
+        xSemaphoreGive(hosts_mux);
     }
     esp_now_deinit();
     esp_err_t err = esp_wifi_stop();
@@ -252,6 +258,8 @@ void espnow_task(void* arg) {
         vQueueDelete(espnow_queue);
         espnow_queue = nullptr;
     }
+
+    vSemaphoreDelete(hosts_mux);
 
     portENTER_CRITICAL(&HWPeripherals::p2p_mux);
     HWPeripherals::p2p_state = HWPeripherals::P2P_STOPPED;

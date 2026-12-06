@@ -1,11 +1,11 @@
 #pragma once
 
 #include <array>
-#include <mutex>
 #include <vector>
 
 #include "esp_now.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "utils/conn_utils.h"
 
@@ -60,7 +60,7 @@ typedef struct {
 } discovered_host_t;
 
 extern std::vector<discovered_host_t> hosts_list;
-extern std::mutex hosts_mutex;
+extern SemaphoreHandle_t hosts_mux;
 
 void blinking_task(void*);
 

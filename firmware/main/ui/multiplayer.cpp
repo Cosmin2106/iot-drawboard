@@ -14,7 +14,7 @@ static constexpr char P2PLoadingMessage[] = "Loading ...";
 static constexpr char P2PStoppingMessage[] = "Stopping ...";
 
 UIMultiplayer::UIMultiplayer(const bool is_hosting) :
-    Canvas(true, is_hosting ? "HOSTING" : "JOINING"), hosting_(is_hosting) {
+    Canvas(true, is_hosting ? "HOSTING" : "JOIN"), hosting_(is_hosting) {
 }
 
 void UIMultiplayer::startServer() {
@@ -114,18 +114,21 @@ void UIMultiplayer::draw() {
 }
 
 UIHostsList::UIHostsList(const UIMultiplayer& join_screen) :
-    UIList("HOSTS", {"Searching ..."}), join_screen_(join_screen) {
+    UIList("JOIN", {"Searching ..."}), join_screen_(join_screen) {
 }
 
 bool UIHostsList::refresh() {
-    {
-        std::lock_guard lock(hosts_mutex);
-        if (std::ranges::equal(hosts_list, hosts_, {}, &discovered_host_t::host_id)) {
-            return false;
-        }
-        hosts_.resize(hosts_list.size());
-        std::ranges::transform(hosts_list, hosts_.begin(), &discovered_host_t::host_id);
+    if (!hosts_mux || pdTRUE != xSemaphoreTake(hosts_mux, portMAX_DELAY)) {
+        return false;
     }
+    if (std::ranges::equal(hosts_list, hosts_, {}, &discovered_host_t::host_id)) {
+        xSemaphoreGive(hosts_mux);
+        return false;
+    }
+
+    hosts_.resize(hosts_list.size());
+    std::ranges::transform(hosts_list, hosts_.begin(), &discovered_host_t::host_id);
+    xSemaphoreGive(hosts_mux);
 
     std::vector<std::string> labels;
     labels.reserve(hosts_.size());
