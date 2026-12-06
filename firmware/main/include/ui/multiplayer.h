@@ -22,7 +22,7 @@ public:
 
 class UIHostsList : public UIList {
     const UIMultiplayer& join_screen_;
-    std::vector<p2p_host_id_t> hosts_;
+    std::vector<p2p_host_mac_t> macs_;
 
 public:
     explicit UIHostsList(const UIMultiplayer& join_screen);
@@ -30,4 +30,6 @@ public:
     bool refresh();
 
     void stopServer() const { join_screen_.stopServer(); }
+
+    void joinCurrentHost() const;
 };

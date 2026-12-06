@@ -118,26 +118,31 @@ UIHostsList::UIHostsList(const UIMultiplayer& join_screen) :
 }
 
 bool UIHostsList::refresh() {
+    std::vector<std::string> labels;
+
     if (!hosts_mux || pdTRUE != xSemaphoreTake(hosts_mux, portMAX_DELAY)) {
         return false;
     }
-    if (std::ranges::equal(hosts_list, hosts_, {}, &discovered_host_t::host_id)) {
-        xSemaphoreGive(hosts_mux);
-        return false;
+    labels.reserve(hosts_list.size());
+    macs_.clear();
+    macs_.reserve(hosts_list.size());
+    for (const auto& host : hosts_list) {
+        labels.emplace_back(host.host_id.begin(), std::ranges::find(host.host_id, uint8_t{0}));
+        macs_.emplace_back(host.host_mac);
     }
-
-    hosts_.resize(hosts_list.size());
-    std::ranges::transform(hosts_list, hosts_.begin(), &discovered_host_t::host_id);
     xSemaphoreGive(hosts_mux);
 
-    std::vector<std::string> labels;
-    labels.reserve(hosts_.size());
-    for (const auto& host_id : hosts_) {
-        labels.emplace_back(host_id.begin(), std::ranges::find(host_id, uint8_t{0}));
-    }
     if (labels.empty()) {
         labels.emplace_back("Searching ...");
     }
     setItems(std::move(labels));
     return true;
+}
+
+void UIHostsList::joinCurrentHost() const {
+    if (position_ >= macs_.size()) {
+        return;
+    }
+    const auto host_mac = macs_[position_];
+    request_join(host_mac);
 }

@@ -21,6 +21,7 @@ class UI {
         int pot_right_perc;
         int bat_perc;
         HWPeripherals::ServerState server_state;
+        HWPeripherals::P2PState p2p_state;
     } tracked_hw_state_t;
 
     friend bool operator==(const tracked_hw_state_t& left, const tracked_hw_state_t& right) {

@@ -20,6 +20,16 @@ static QueueHandle_t espnow_queue = nullptr;
 
 std::vector<discovered_host_t> hosts_list;
 SemaphoreHandle_t hosts_mux = nullptr;
+p2p_host_mac_t chosen_peer;
+
+void request_join(const p2p_host_mac_t& host_mac) {
+    if (!espnow_queue) {
+        return;
+    }
+
+    const espnow_event_t event{.id = ESPNOW_JOIN_REQUEST, .info = {.join_mac = host_mac}};
+    xQueueSend(espnow_queue, &event, 0);
+}
 
 static bool send_packet(const uint8_t* peer_mac, const uint8_t* packet, size_t p_len, const wifi_interface_t iface) {
     if (!esp_now_is_peer_exist(peer_mac)) {
@@ -142,8 +152,8 @@ void espnow_task(void* arg) {
 
     const auto iface = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
     TickType_t last_announce = xTaskGetTickCount() - AnnounceInterval;
-    std::optional<std::array<uint8_t, ESP_NOW_ETH_ALEN>> pending_peer;
-    bool accept_pending = false;
+    std::optional<p2p_host_mac_t> pending_mac;
+    TickType_t pending_since = 0;
 
     while (started && !stopping) {
         portENTER_CRITICAL(&HWPeripherals::p2p_mux);
@@ -181,13 +191,31 @@ void espnow_task(void* arg) {
         if (pdTRUE != xQueueReceive(espnow_queue, &event, wait)) {
             continue;
         }
-        bool should_connect = false;
+
+        bool connected = false;
+        const auto received_at = xTaskGetTickCount();
+        if (pending_mac && received_at - pending_since >= HandshakeTimeout) {
+            pending_mac.reset();
+        }
+
         switch (event.id) {
+        case ESPNOW_JOIN_REQUEST:
+            if (p2p_state == HWPeripherals::P2P_JOINING && !pending_mac) {
+                constexpr uint8_t join[] = {JOIN};
+                if (send_packet(event.info.join_mac.data(), join, sizeof(join), iface)) {
+                    pending_mac = event.info.join_mac;
+                    pending_since = received_at;
+                }
+            }
+            break;
         case ESPNOW_SEND_CB:
-            if (p2p_state == HWPeripherals::P2P_HOSTING && accept_pending &&
-                std::ranges::equal(event.info.send_cb.mac_addr, *pending_peer)) {
-                accept_pending = false;
-                should_connect = event.info.send_cb.status == ESP_NOW_SEND_SUCCESS;
+            if (p2p_state == HWPeripherals::P2P_HOSTING && pending_mac &&
+                std::ranges::equal(event.info.send_cb.mac_addr, *pending_mac)) {
+                pending_mac.reset();
+                if (event.info.send_cb.status == ESP_NOW_SEND_SUCCESS) {
+                    std::ranges::copy(event.info.send_cb.mac_addr, chosen_peer.begin());
+                    connected = true;
+                }
             }
             break;
         case ESPNOW_RECV_CB: {
@@ -197,37 +225,39 @@ void espnow_task(void* arg) {
                 const uint8_t packet_type = recv.data[0];
                 p2p_state == HWPeripherals::P2P_HOSTING &&
                 packet_type == JOIN &&
-                !accept_pending &&
-                (!pending_peer || std::ranges::equal(recv.mac_addr, *pending_peer))
+                !pending_mac
             ) {
                 if (send_packet(recv.mac_addr, host_accept, sizeof(host_accept), iface)) {
-                    std::ranges::copy(recv.mac_addr, pending_peer.emplace().begin());
-                    accept_pending = true;
+                    std::ranges::copy(recv.mac_addr, pending_mac.emplace().begin());
+                    pending_since = received_at;
                 }
+            }
+            else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ACCEPT &&
+                pending_mac && std::ranges::equal(recv.mac_addr, *pending_mac)) {
+                std::ranges::copy(recv.mac_addr, chosen_peer.begin());
+                connected = true;
+                pending_mac.reset();
             }
             else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ANNOUNCE) {
                 p2p_host_id_t host_id{};
                 std::memcpy(host_id.data(), recv.data + 1, SSIDLength);
-                const auto received_at = xTaskGetTickCount();
                 xSemaphoreTake(hosts_mux, portMAX_DELAY);
                 if (const auto host = std::ranges::find(hosts_list, host_id, &discovered_host_t::host_id);
                     host != hosts_list.end()) {
                     host->last_seen = received_at;
                 }
                 else {
-                    hosts_list.push_back({.host_id = host_id, .last_seen = received_at});
+                    hosts_list.push_back({.host_id = host_id, .host_mac = {}, .last_seen = received_at});
+                    std::ranges::copy(recv.mac_addr, hosts_list.back().host_mac.begin());
                 }
                 xSemaphoreGive(hosts_mux);
-            }
-            else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ACCEPT) {
-                should_connect = esp_now_is_peer_exist(recv.mac_addr);
             }
             std::free(recv.data);
             break;
         }
         }
 
-        if (should_connect) {
+        if (connected) {
             portENTER_CRITICAL(&HWPeripherals::p2p_mux);
             if (HWPeripherals::p2p_state == p2p_state) {
                 HWPeripherals::p2p_state = HWPeripherals::P2P_CONNECTED;
@@ -258,8 +288,6 @@ void espnow_task(void* arg) {
         vQueueDelete(espnow_queue);
         espnow_queue = nullptr;
     }
-
-    vSemaphoreDelete(hosts_mux);
 
     portENTER_CRITICAL(&HWPeripherals::p2p_mux);
     HWPeripherals::p2p_state = HWPeripherals::P2P_STOPPED;

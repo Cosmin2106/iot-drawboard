@@ -22,7 +22,8 @@ UI::tracked_hw_state_t UI::current_hw_state_{
     .pot_left_perc = -1,
     .pot_right_perc = -1,
     .bat_perc = -1,
-    .server_state = HWPeripherals::SERVER_OFF
+    .server_state = HWPeripherals::SERVER_OFF,
+    .p2p_state = HWPeripherals::P2P_STOPPED
 };
 UI::tracked_hw_state_t UI::old_hw_state_ = current_hw_state_;
 bool UI::change_screens_ = false;
@@ -58,6 +59,12 @@ void UI::select(const int node_id) {
                     drawings_count = MaxDrawings;
                 }
                 if (drawings_count >= MaxDrawings) {
+                    if (const auto* hosts = dynamic_cast<UIHostsList*>(active_screen_)) {
+                        hosts->stopServer();
+                    }
+                    else if (const auto* multiplayer = dynamic_cast<UIMultiplayer*>(active_screen_)) {
+                        multiplayer->stopServer();
+                    }
                     setActiveScreen(next_drawboard->getAlertRef());
                     return;
                 }
@@ -85,7 +92,19 @@ void UI::back() {
 
     if (!screen_node->second.empty() && screen_node->second[0].from) {
         // All elements in a canvas should point to the same source
-        setActiveScreen(*screen_node->second[0].from);
+        const auto& node = screen_node->second[0];
+        auto* destination = node.from;
+        if (node.to && dynamic_cast<UIDrawboard*>(active_screen_)) {
+            if (const auto* hosts = dynamic_cast<UIHostsList*>(destination)) {
+                hosts->stopServer();
+                destination = node.to;
+            }
+            else if (const auto* multiplayer = dynamic_cast<UIMultiplayer*>(destination)) {
+                multiplayer->stopServer();
+                destination = node.to;
+            }
+        }
+        setActiveScreen(*destination);
     }
 }
 
@@ -130,6 +149,9 @@ void UI::draw() {
         return;
     }
 
+    portENTER_CRITICAL(&HWPeripherals::p2p_mux)
+    current_hw_state_.p2p_state = HWPeripherals::p2p_state;
+    portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     current_hw_state_.server_state = HWPeripherals::server_state;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
@@ -145,6 +167,12 @@ void UI::draw() {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             hosts->stopServer();
             back();
+        }
+        else if (current_hw_state_.p2p_state == HWPeripherals::P2P_CONNECTED) {
+            select(0);
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            hosts->joinCurrentHost();
         }
     }
     else if (auto* active_list = dynamic_cast<UIList*>(active_screen_)) {
@@ -169,12 +197,17 @@ void UI::draw() {
             select(0);
         }
     }
-    else if (auto* multiplayer = dynamic_cast<UIMultiplayer*>(active_screen_)) {
+    else if (const auto* multiplayer = dynamic_cast<UIMultiplayer*>(active_screen_)) {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             multiplayer->stopServer();
             back();
         }
-        else if (!multiplayer->isHosting() && current_hw_state_.server_state == HWPeripherals::SERVER_RUNNING) {
+        else if (
+            (!multiplayer->isHosting() && current_hw_state_.server_state == HWPeripherals::SERVER_RUNNING) ||
+            (multiplayer->isHosting() && current_hw_state_.p2p_state == HWPeripherals::P2P_CONNECTED)
+        ) {
+            // If joining, open the hosts list
+            // If hosting, start the drawboard directly
             select(0);
         }
     }
