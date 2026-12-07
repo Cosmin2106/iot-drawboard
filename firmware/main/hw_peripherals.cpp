@@ -15,6 +15,7 @@ adc_channel_t HWPeripherals::channel_ct2_{};
 max17048_handle_t HWPeripherals::bat_gauge_{};
 HWPeripherals::ServerState HWPeripherals::server_state = SERVER_OFF;
 HWPeripherals::P2PState HWPeripherals::p2p_state = P2P_STOPPED;
+uint32_t HWPeripherals::peer_cursor_update_cnt = 0;
 
 portMUX_TYPE HWPeripherals::hw_mux = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE HWPeripherals::srv_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -80,9 +81,12 @@ HWPeripherals& HWPeripherals::instance() {
     return inputs_instance;
 }
 
+static int pressed_cnt = 0;
+
 void HWPeripherals::updateInputs() {
-    const bool left_pressed = gpio_get_level(TR1_PIN) == 0;
-    const bool right_pressed = gpio_get_level(TR2_PIN) == 0;
+    const bool left_pressed = 0; //gpio_get_level(TR1_PIN) == 0;
+    const bool right_pressed = pressed_cnt == 100 || pressed_cnt == 300; //gpio_get_level(TR2_PIN) == 0;
+    pressed_cnt += 1;
 
     int raw_ct1, raw_ct2;
     adc_oneshot_read(adc_, channel_ct1_, &raw_ct1);

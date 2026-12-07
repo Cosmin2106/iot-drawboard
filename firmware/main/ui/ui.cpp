@@ -23,7 +23,8 @@ UI::tracked_hw_state_t UI::current_hw_state_{
     .pot_right_perc = -1,
     .bat_perc = -1,
     .server_state = HWPeripherals::SERVER_OFF,
-    .p2p_state = HWPeripherals::P2P_STOPPED
+    .p2p_state = HWPeripherals::P2P_STOPPED,
+    .peer_cursor_updates = 0
 };
 UI::tracked_hw_state_t UI::old_hw_state_ = current_hw_state_;
 bool UI::change_screens_ = false;
@@ -151,6 +152,7 @@ void UI::draw() {
 
     portENTER_CRITICAL(&HWPeripherals::p2p_mux)
     current_hw_state_.p2p_state = HWPeripherals::p2p_state;
+    current_hw_state_.peer_cursor_updates = HWPeripherals::peer_cursor_update_cnt;
     portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     current_hw_state_.server_state = HWPeripherals::server_state;

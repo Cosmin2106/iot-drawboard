@@ -12,24 +12,26 @@ using Drawing = std::array<uint8_t, 1024>;
 inline std::unique_ptr<Drawing> drawing;
 
 class UIDrawboard : public Canvas {
-    bool is_partner_enabled_ = false;
-    std::pair<int, int> cursor_{};
-    std::pair<int, int> cursor_prev_{};
+    bool is_peer_enabled_ = false;
+    std::pair<uint8_t, uint8_t> cursor_{};
+    std::pair<uint8_t, uint8_t> cursor_prev_{};
     bool has_previous_cursor_ = false;
-    std::pair<int, int> partner_cursor_{};
-    std::pair<int, int> partner_cursor_prev_{};
+    std::pair<uint8_t, uint8_t> peer_cursor_{};
+    std::pair<uint8_t, uint8_t> peer_cursor_prev_{};
     UIStorageFullAlert& alert_;
 
-    static int cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
+    static uint8_t cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
 
 public:
     UIDrawboard(UIStorageFullAlert&, bool partner_on);
 
     [[nodiscard]] Canvas& getAlertRef() const { return alert_; }
 
-    void updateCursor(const std::pair<int, int>& cursor) { cursor_ = cursor; }
+    std::pair<uint8_t, uint8_t> getCursor() { return cursor_; }
 
-    void updatePartnerCursor(const int x, const int y) { partner_cursor_.first = x, partner_cursor_.second = y; }
+    void updateCursor(const std::pair<uint8_t, uint8_t>& cursor) { cursor_ = cursor; }
+
+    void updatePeerCursor(const uint8_t x, const uint8_t y) { peer_cursor_.first = x, peer_cursor_.second = y; }
 
     void resetStroke() { has_previous_cursor_ = false; }
 

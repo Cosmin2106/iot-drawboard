@@ -1,15 +1,17 @@
 #pragma once
 
+#include "drawboard.h"
 #include "list.h"
 #include "utils/multiplayer_utils.h"
 
 class UIMultiplayer : public Canvas {
+    UIDrawboard& drawboard_;
     bool hosting_;
     TaskHandle_t p2p_task_handle_ = nullptr;
     TaskHandle_t blink_task_handle_ = nullptr;
 
 public:
-    explicit UIMultiplayer(bool is_hosting);
+    UIMultiplayer(UIDrawboard& target_drawboard, bool is_hosting);
 
     void startServer();
 

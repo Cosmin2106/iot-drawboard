@@ -31,6 +31,8 @@ public:
         P2P_CONNECTED
     };
 
+    static uint32_t peer_cursor_update_cnt;
+
     static ServerState server_state;
 
     static P2PState p2p_state;

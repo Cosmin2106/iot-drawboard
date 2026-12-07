@@ -26,8 +26,19 @@ void request_join(const p2p_host_mac_t& host_mac) {
     if (!espnow_queue) {
         return;
     }
+    espnow_event_t event;
+    event.id = ESPNOW_JOIN_REQUEST;
+    event.info.join_mac = host_mac;
+    xQueueSend(espnow_queue, &event, 0);
+}
 
-    const espnow_event_t event{.id = ESPNOW_JOIN_REQUEST, .info = {.join_mac = host_mac}};
+void request_cursor_change() {
+    if (!espnow_queue) {
+        return;
+    }
+    espnow_event_t event;
+    event.id = ESPNOW_CURSOR_CHANGE_REQUEST;
+    event.info.join_mac = chosen_peer;
     xQueueSend(espnow_queue, &event, 0);
 }
 
@@ -131,7 +142,7 @@ void blinking_task(void* arg) {
 }
 
 void espnow_task(void* arg) {
-    const auto [blink_task_handle, p2p_task_handle, is_hosting] = *static_cast<p2p_task_params_t*>(arg);
+    const auto [blink_task_handle, p2p_task_handle, is_hosting, d_ref] = *static_cast<p2p_task_params_t*>(arg);
     const bool started = init_espnow(is_hosting);
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
@@ -199,6 +210,15 @@ void espnow_task(void* arg) {
         }
 
         switch (event.id) {
+        case ESPNOW_CURSOR_CHANGE_REQUEST:
+            if (p2p_state == HWPeripherals::P2P_CONNECTED) {
+                uint8_t cursor[3] = {CURSOR};
+                const auto [x, y] = d_ref->getCursor();
+                cursor[1] = x;
+                cursor[2] = y;
+                send_packet(chosen_peer.data(), cursor, sizeof(cursor), iface);
+            }
+            break;
         case ESPNOW_JOIN_REQUEST:
             if (p2p_state == HWPeripherals::P2P_JOINING && !pending_mac) {
                 constexpr uint8_t join[] = {JOIN};
@@ -251,6 +271,12 @@ void espnow_task(void* arg) {
                     std::ranges::copy(recv.mac_addr, hosts_list.back().host_mac.begin());
                 }
                 xSemaphoreGive(hosts_mux);
+            }
+            else if (p2p_state == HWPeripherals::P2P_CONNECTED && packet_type == CURSOR) {
+                portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+                d_ref->updatePeerCursor(recv.data[1], recv.data[2]);
+                HWPeripherals::peer_cursor_update_cnt++;
+                portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
             }
             std::free(recv.data);
             break;

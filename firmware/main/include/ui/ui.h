@@ -22,6 +22,7 @@ class UI {
         int bat_perc;
         HWPeripherals::ServerState server_state;
         HWPeripherals::P2PState p2p_state;
+        uint32_t peer_cursor_updates;
     } tracked_hw_state_t;
 
     friend bool operator==(const tracked_hw_state_t& left, const tracked_hw_state_t& right) {
@@ -30,7 +31,9 @@ class UI {
             && left.pot_left_perc == right.pot_left_perc
             && left.pot_right_perc == right.pot_right_perc
             && left.bat_perc == right.bat_perc
-            && left.server_state == right.server_state;
+            && left.server_state == right.server_state
+            && left.p2p_state == right.p2p_state
+            && left.peer_cursor_updates == right.peer_cursor_updates;
     }
 
     static tracked_hw_state_t current_hw_state_, old_hw_state_;

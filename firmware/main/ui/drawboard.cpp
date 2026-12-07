@@ -4,9 +4,10 @@
 
 #include "hw_peripherals.h"
 #include "u8g2.h"
+#include "utils/multiplayer_utils.h"
 
 UIDrawboard::UIDrawboard(UIStorageFullAlert& storage_full_alert, const bool partner_on) :
-    Canvas(false, ""), is_partner_enabled_(partner_on), alert_(storage_full_alert) {
+    Canvas(false, ""), is_peer_enabled_(partner_on), alert_(storage_full_alert) {
 }
 
 void UIDrawboard::draw() {
@@ -27,22 +28,31 @@ void UIDrawboard::draw() {
 
     if (!has_previous_cursor_) {
         cursor_prev_ = cursor_;
-        partner_cursor_prev_ = partner_cursor_;
+        peer_cursor_prev_ = peer_cursor_;
         has_previous_cursor_ = true;
     }
 
     std::memcpy(u8g2_GetBufferPtr(&HWPeripherals::dd), drawing->data(), drawing->size());
 
     u8g2_DrawLine(&HWPeripherals::dd, cursor_.first, cursor_.second, cursor_prev_.first, cursor_prev_.second);
-    if (is_partner_enabled_) {
-        u8g2_DrawLine(
-            &HWPeripherals::dd,
-            partner_cursor_.first,
-            partner_cursor_.second,
-            partner_cursor_prev_.first,
-            partner_cursor_prev_.second
-        );
-        partner_cursor_prev_ = partner_cursor_;
+    if (cursor_ != cursor_prev_) {
+        request_cursor_change();
+    }
+    if (is_peer_enabled_) {
+        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
+        const bool first_peer_draw = HWPeripherals::peer_cursor_update_cnt <= 1;
+        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
+        if (!first_peer_draw) {
+            u8g2_DrawLine(
+                &HWPeripherals::dd,
+                peer_cursor_.first,
+                peer_cursor_.second,
+                peer_cursor_prev_.first,
+                peer_cursor_prev_.second
+            );
+        }
+        peer_cursor_prev_ = peer_cursor_;
+
     }
     cursor_prev_ = cursor_;
 

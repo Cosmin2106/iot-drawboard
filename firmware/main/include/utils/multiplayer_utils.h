@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "ui/drawboard.h"
 #include "utils/conn_utils.h"
 
 constexpr int ESPNOWChannel = 1;
@@ -26,6 +27,7 @@ typedef enum {
     ESPNOW_SEND_CB,
     ESPNOW_RECV_CB,
     ESPNOW_JOIN_REQUEST,
+    ESPNOW_CURSOR_CHANGE_REQUEST
 } espnow_event_id_t;
 
 typedef struct {
@@ -56,6 +58,7 @@ typedef struct {
     TaskHandle_t *blink_task_handle;
     TaskHandle_t *p2p_task_handle;
     bool is_hosting;
+    UIDrawboard *drawboard_ref;
 } p2p_task_params_t;
 
 typedef std::array<uint8_t, SSIDLength> p2p_host_id_t;
@@ -71,6 +74,8 @@ extern SemaphoreHandle_t hosts_mux;
 extern p2p_host_mac_t chosen_peer;
 
 void request_join(const p2p_host_mac_t& host_mac);
+
+void request_cursor_change();
 
 void blinking_task(void*);
 

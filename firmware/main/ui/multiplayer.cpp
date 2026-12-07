@@ -7,14 +7,15 @@
 #include "utils/conn_utils.h"
 #include "utils/multiplayer_utils.h"
 #include "u8g2.h"
+#include "ui/drawboard.h"
 
 static constexpr uint32_t P2PTaskStackSize = 8192;
 static constexpr uint32_t BlinkingTaskStackSize = 1024;
 static constexpr char P2PLoadingMessage[] = "Loading ...";
 static constexpr char P2PStoppingMessage[] = "Stopping ...";
 
-UIMultiplayer::UIMultiplayer(const bool is_hosting) :
-    Canvas(true, is_hosting ? "HOSTING" : "JOIN"), hosting_(is_hosting) {
+UIMultiplayer::UIMultiplayer(UIDrawboard& target_drawboard, const bool is_hosting) :
+    Canvas(true, is_hosting ? "HOSTING" : "JOIN"), drawboard_(target_drawboard), hosting_(is_hosting) {
 }
 
 void UIMultiplayer::startServer() {
@@ -31,7 +32,8 @@ void UIMultiplayer::startServer() {
     params = {
         .blink_task_handle = &blink_task_handle_,
         .p2p_task_handle = &p2p_task_handle_,
-        .is_hosting = hosting_
+        .is_hosting = hosting_,
+        .drawboard_ref = &drawboard_
     };
     if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, &p2p_task_handle_, 0,
                               &blink_task_handle_)) {

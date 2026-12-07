@@ -30,6 +30,7 @@ static void init_ui() {
         ESP_ERROR_CHECK(nvs_get_u8(read_handle, TUTORIAL_KEY1, &tutorial_on));
         nvs_close(read_handle);
     }
+    refresh_conn_data();
 
     static UIList menu_list(
         "MENU",
@@ -54,14 +55,13 @@ static void init_ui() {
     static UIStorageFullAlert storage_full_alert;
     static UIDrawboard drawboard_solo(storage_full_alert, false);
     static UIDrawboardAlert save_drawing_alert;
-    refresh_conn_data();
-    static UIMultiplayer p2p_host(true);
-    static UIMultiplayer p2p_join(false);
+    static UIDrawboard drawboard_duo_host(storage_full_alert, true);
+    static UIDrawboard drawboard_duo_join(storage_full_alert, true);
+    static UIMultiplayer p2p_host(drawboard_duo_host, true);
+    static UIMultiplayer p2p_join(drawboard_duo_join, false);
     static UIHostsList discovered_hosts(p2p_join);
     static UIDrawboardSetup drawboard_setup_duo_host(&p2p_host);
     static UIDrawboardSetup drawboard_setup_duo_join(&p2p_join);
-    static UIDrawboard drawboard_duo_host(storage_full_alert, true);
-    static UIDrawboard drawboard_duo_join(storage_full_alert, true);
     static UIDrawboardAlert save_duo_drawing_alert;
     static UIDownload download;
     static UIBrightnessSetting brightness_setting;
