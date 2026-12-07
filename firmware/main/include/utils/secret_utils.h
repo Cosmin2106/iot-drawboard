@@ -27,6 +27,8 @@ bool verify_step2(int);
 
 bool verify_step3(int);
 
+bool verify_step4(int);
+
 static constexpr std::array StepWithInputs{
     std::pair{1, true},
     std::pair{2, true},
@@ -73,6 +75,15 @@ static constexpr std::array PuzzleSteps{
         .succeeded = "Nice! Reload the page to continue.",
         .failed = "It's not this one. Reload the page to try again.",
         .verify = verify_step3
+    },
+    puzzle_step_t{
+        .initial = "I'm impressed you're still around to be honest; I appreciate that. "
+                   "Do me a favor and figure out a way of making this web page monochrome, the way I like it. "
+                   "Check back here when you're done.",
+        .button = "Check",
+        .succeeded = "Perfect. Reload the page to move on.",
+        .failed = "Nah, not the solution I'm looking for.",
+        .verify = verify_step4
     }
 };
 

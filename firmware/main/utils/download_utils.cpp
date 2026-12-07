@@ -215,11 +215,13 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         button:active { background-color: #ff5555ff; color: white; }
         button { font: inherit; margin-left: .5rem; }
         #puzzle_description { white-space: pre-line; }
+        .puzzle-d { color: #ff5555ff; }
+        .puzzle-d.black { color: black; }
     </style>
     </head>
 <body>
     <main>
-        <h1 style="margin-bottom: 0%;"><span style="color: #ff5555ff;">D</span>ownload <span style="color: #ff5555ff;">D</span>rawings</h1>
+        <h1 style="margin-bottom: 0%;"><span class="puzzle-d">D</span>ownload <span class="puzzle-d">D</span>rawings</h1>
         <p>Storage status: <b id="total_drawings">)HTML";
     html += std::to_string(total_drawings);
     html += "</b>/";
@@ -256,9 +258,14 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         const description = document.getElementById("puzzle_description");
         const puzzleImage = description.querySelector("img");
         const puzzleButton = document.getElementById("puzzle_button");
+        for (const letter of document.querySelectorAll(".puzzle-d")) {
+            letter.onclick = () => letter.classList.toggle("black");
+        }
         puzzleButton.onclick = async () => {
             try {
-                const response = await fetch(puzzleButton.textContent === "Start" ? "/secret?start=1" : "/secret");
+                const response = await fetch(puzzleButton.textContent === "Start" ? "/secret?start=1" : "/secret", {
+                    headers: {"X-Black-Ds": String(document.querySelectorAll(".puzzle-d.black").length)}
+                });
                 const text = await response.text();
                 if (text === "" && puzzleButton.textContent === "Advance") {
                     return;
@@ -425,7 +432,15 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
         }
     }
 
-    if (!verify(image_mode ? image_answer : 0)) {
+    int answer = image_mode ? image_answer : 0;
+    if (verify == verify_step4 && httpd_req_get_hdr_value_len(req, "X-Black-Ds") == 1) {
+        char black_ds[sizeof("2")];
+        if (ESP_OK == httpd_req_get_hdr_value_str(req, "X-Black-Ds", black_ds, sizeof(black_ds))) {
+            answer = black_ds[0] - '0';
+        }
+    }
+
+    if (!verify(answer)) {
         if (image_mode) {
             image_answer = 0;
         }
