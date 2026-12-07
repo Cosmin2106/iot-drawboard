@@ -8,6 +8,7 @@
 
 #include "driver/gpio.h"
 #include "esp_event.h"
+#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
@@ -179,6 +180,17 @@ static esp_err_t write_puzzle_progress(const uint8_t progress) {
     return err;
 }
 
+static const char* puzzle_initial_text(const char* initial) {
+    if (std::strcmp(initial, "MAC") != 0) {
+        return initial;
+    }
+    const auto& mac_text = std::get<2>(puzzle_mac_res);
+    if (mac_text.empty()) {
+        gen_puzzle_mac();
+    }
+    return mac_text.c_str();
+}
+
 static esp_err_t http_list_drawings(httpd_req_t* req) {
     uint8_t progress = 0;
     read_puzzle_progress(progress);
@@ -217,7 +229,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         </ol>
     </main>
     <p id="puzzle_description">)HTML";
-    html += progress < PuzzleSteps.size() ? step.initial : step.succeeded;
+    html += progress < PuzzleSteps.size() ? puzzle_initial_text(step.initial) : step.succeeded;
     html += R"HTML(</p>
     <button id="puzzle_button" type="button">)HTML";
     html += input_open && std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
@@ -379,7 +391,7 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
 
         if (start || !input_open) {
             httpd_resp_set_hdr(req, "X-Puzzle-Button", input_open ? "Verify" : button);
-            return reply_to_secret(req, initial);
+            return reply_to_secret(req, puzzle_initial_text(initial));
         }
     }
 
@@ -470,6 +482,7 @@ void download_task(void*) {
         ESP_ERROR_CHECK(httpd_stop(server));
         server = nullptr;
     }
+    puzzle_mac_res = {};
     nvs_release_iterator(iterator);
     iterator = nullptr;
     loaded_drawings = 0;

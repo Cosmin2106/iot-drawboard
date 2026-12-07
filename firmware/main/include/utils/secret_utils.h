@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <string>
 #include <utility>
 
 inline bool puzzle_input_open = false;
 inline bool puzzle_input_both_pots = true;
+inline std::tuple<char, char, std::string> puzzle_mac_res{};
 
 typedef struct {
     const char* initial;
@@ -14,12 +16,17 @@ typedef struct {
     bool (*verify)();
 } puzzle_step_t;
 
+void gen_puzzle_mac();
+
 bool secret_step0();
 
 bool verify_step1();
 
+bool verify_step2();
+
 static constexpr std::array StepWithInputs{
-    std::pair{1, true}
+    std::pair{1, true},
+    std::pair{2, true}
 };
 
 static constexpr std::array PuzzleSteps{
@@ -48,5 +55,12 @@ static constexpr std::array PuzzleSteps{
         .succeeded = "Ready for some more? Reload the page to continue.",
         .failed = "Not quite. Try again.",
         .verify = verify_step1
+    },
+    puzzle_step_t{
+        .initial = "MAC",
+        .button = "Start",
+        .succeeded = "Good catch! Reload the page to continue.",
+        .failed = "That's not it, try again.",
+        .verify = verify_step2
     }
 };
