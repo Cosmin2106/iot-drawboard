@@ -101,7 +101,7 @@ void HWPeripherals::updateInputs() {
     trigger_right_pressed = right_pressed;
     pot_left_perc = left_percentage;
     pot_right_perc = right_percentage;
-    bat_perc_raw = battery_read_ok ? percentage : -1.0f;
-    bat_v = battery_read_ok ? voltage : -1.0f;
+    bat_perc_raw = battery_read_ok ? percentage : -1.f;
+    bat_v = battery_read_ok ? voltage : -1.f;
     portEXIT_CRITICAL(&hw_mux);
 }

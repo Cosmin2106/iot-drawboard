@@ -23,21 +23,20 @@ void Canvas::beginDraw() const {
         portEXIT_CRITICAL(&HWPeripherals::hw_mux);
 
         u8g2_SetFont(&HWPeripherals::dd, u8g2_font_9x15B_tr);
-        u8g2_DrawStr(
-            &HWPeripherals::dd,
-            u8g2_GetDisplayWidth(&HWPeripherals::dd) - u8g2_GetStrWidth(&HWPeripherals::dd, title_.c_str()) - 10,
-            14,
-            title_.c_str()
-        );
-        u8g2_SetFont(&HWPeripherals::dd, u8g2_font_waffle_t_all);
-        u8g2_DrawGlyph(&HWPeripherals::dd, 4, 13, 0xe242 + std::clamp(static_cast<int>(bat_perc), 1, 99) / 10);
-        u8g2_SetFont(&HWPeripherals::dd, u8g2_font_6x10_tr);
-        u8g2_DrawStr(
-            &HWPeripherals::dd,
-            20,
-            13,
-            (std::to_string(std::min(static_cast<int>(bat_perc), 100)) + "%").c_str()
-        );
+        const int x = u8g2_GetDisplayWidth(&HWPeripherals::dd) -
+            u8g2_GetStrWidth(&HWPeripherals::dd, title_.c_str());
+        u8g2_DrawStr(&HWPeripherals::dd, bat_perc > -1 ? x - 10 : x / 2, 14, title_.c_str());
+        if (bat_perc > -1) {
+            u8g2_SetFont(&HWPeripherals::dd, u8g2_font_waffle_t_all);
+            u8g2_DrawGlyph(&HWPeripherals::dd, 4, 13, 0xe242 + std::clamp(static_cast<int>(bat_perc), 1, 99) / 10);
+            u8g2_SetFont(&HWPeripherals::dd, u8g2_font_6x10_tr);
+            u8g2_DrawStr(
+                &HWPeripherals::dd,
+                20,
+                13,
+                (std::to_string(std::min(static_cast<int>(bat_perc), 100)) + "%").c_str()
+            );
+        }
         u8g2_DrawHLine(&HWPeripherals::dd, 0, TopbarHeight, u8g2_GetDisplayWidth(&HWPeripherals::dd));
     }
 
