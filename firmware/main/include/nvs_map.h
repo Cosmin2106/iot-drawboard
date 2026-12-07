@@ -16,4 +16,8 @@
 #define SSID_KEY "ssid"
 #define PWD_KEY "password"
 
+#define PUZZLE_NAMESPACE "puzzle"
+#define PUZZLE_PROGRESS_KEY "progress"
+#define PUZZLE_BTN_STEP1_KEY "btn_step1"
+
 constexpr int MaxDrawings = 420;

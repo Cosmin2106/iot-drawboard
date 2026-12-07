@@ -16,6 +16,8 @@
 #include "ui/message.h"
 #include "ui/list.h"
 #include "ui/multiplayer.h"
+#include "ui/secret_input.h"
+#include "utils/secret_utils.h"
 
 UI::tracked_hw_state_t UI::current_hw_state_{
     .trigger_left_pressed = false,
@@ -157,6 +159,8 @@ void UI::draw() {
     portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     current_hw_state_.server_state = HWPeripherals::server_state;
+    const bool input_open = puzzle_input_open;
+    const bool input_both_pots = puzzle_input_both_pots;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     portENTER_CRITICAL(&HWPeripherals::hw_mux);
     current_hw_state_.trigger_left_pressed = HWPeripherals::trigger_left_pressed;
@@ -212,6 +216,20 @@ void UI::draw() {
             // If joining, open the hosts list
             // If hosting, start the drawboard directly
             select(0);
+        }
+    }
+    else if (const auto* input = dynamic_cast<UIPuzzleInput*>(active_screen_)) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            portENTER_CRITICAL(&HWPeripherals::srv_mux);
+            puzzle_input_open = false;
+            portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+            back();
+        }
+        else if (!input_open) {
+            back();
+        }
+        else if (input->hasBothPots() != input_both_pots) {
+            select(input_both_pots ? 1 : 0);
         }
     }
     else if (const auto* setup = dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
@@ -270,6 +288,9 @@ void UI::draw() {
         if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
             download->stopServer();
             back();
+        }
+        else if (current_hw_state_.server_state == HWPeripherals::SERVER_RUNNING && input_open) {
+            select(input_both_pots ? 1 : 0);
         }
         else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
             download->startServer();

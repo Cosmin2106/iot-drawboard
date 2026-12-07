@@ -1,5 +1,7 @@
 #include "utils/download_utils.h"
 
+#include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstring>
 #include <memory>
@@ -16,6 +18,7 @@
 #include "nvs.h"
 #include "nvs_map.h"
 #include "png.h"
+#include "utils/secret_utils.h"
 
 static int loaded_drawings = 0;
 static uint16_t total_drawings = 0;
@@ -153,7 +156,37 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     return ESP_OK;
 }
 
+static esp_err_t read_puzzle_progress(uint8_t& progress) {
+    nvs_handle_t handle;
+    auto err = nvs_open(PUZZLE_NAMESPACE, NVS_READONLY, &handle);
+    if (err == ESP_OK) {
+        err = nvs_get_u8(handle, PUZZLE_PROGRESS_KEY, &progress);
+        nvs_close(handle);
+    }
+    return err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : err;
+}
+
+static esp_err_t write_puzzle_progress(const uint8_t progress) {
+    nvs_handle_t handle;
+    auto err = nvs_open(PUZZLE_NAMESPACE, NVS_READWRITE, &handle);
+    if (err == ESP_OK) {
+        err = nvs_set_u8(handle, PUZZLE_PROGRESS_KEY, progress);
+        if (err == ESP_OK) {
+            err = nvs_commit(handle);
+        }
+        nvs_close(handle);
+    }
+    return err;
+}
+
 static esp_err_t http_list_drawings(httpd_req_t* req) {
+    uint8_t progress = 0;
+    read_puzzle_progress(progress);
+    const auto& step = progress < PuzzleSteps.size() ? PuzzleSteps[progress] : PuzzleSteps.back();
+    portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    const bool input_open = puzzle_input_open;
+    portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+
     std::string html = R"HTML(
 <!DOCTYPE html>
 <html lang="en">
@@ -164,11 +197,12 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&amp;display=swap">
     <style>
         body { font-family: "IBM Plex Mono", monospace; }
-        main { height: 100vh; overflow: auto; }
+        main { min-height: 100vh; }
         img { image-rendering: pixelated; }
         img, button { vertical-align: middle; background-color: white; color: black; border-color: black; }
         button:active { background-color: #ff5555ff; color: white; }
         button { font: inherit; margin-left: .5rem; }
+        #puzzle_description { white-space: pre-line; }
     </style>
     </head>
 <body>
@@ -182,13 +216,31 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         <ol id="drawings">
         </ol>
     </main>
-    <button type="button">???</button>
+    <p id="puzzle_description">)HTML";
+    html += progress < PuzzleSteps.size() ? step.initial : step.succeeded;
+    html += R"HTML(</p>
+    <button id="puzzle_button" type="button">)HTML";
+    html += input_open && std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
+                ? "Verify"
+                : step.button;
+    html += R"HTML(</button>
     <script type="module">
         const total = )HTML";
     html += std::to_string(total_drawings);
     html += R"HTML(;
         const list = document.getElementById("drawings");
         const stored = document.getElementById("total_drawings");
+        const description = document.getElementById("puzzle_description");
+        const puzzleButton = document.getElementById("puzzle_button");
+        puzzleButton.onclick = async () => {
+            try {
+                const response = await fetch(puzzleButton.textContent === "Start" ? "/secret?start=1" : "/secret");
+                description.textContent = await response.text();
+                puzzleButton.textContent = response.headers.get("X-Puzzle-Button") || puzzleButton.textContent;
+            } catch (error) {
+                description.textContent = error.message;
+            }
+        };
         for (let i = 0; i < total; ++i) {
             try {
                 const response = await fetch(`/drawing?count=${total}`);
@@ -290,6 +342,60 @@ static esp_err_t http_delete_drawing(httpd_req_t* req) {
     return httpd_resp_send(req, nullptr, 0);
 }
 
+static esp_err_t reply_to_secret(httpd_req_t* req, const char* text, const esp_err_t err = ESP_OK) {
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
+    if (err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Could not access puzzle progress");
+    }
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, text);
+}
+
+static esp_err_t http_verify_secret_step(httpd_req_t* req) {
+    ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+
+    uint8_t progress = 0;
+    if (const auto err = read_puzzle_progress(progress); err != ESP_OK) {
+        return reply_to_secret(req, nullptr, err);
+    }
+    if (progress >= PuzzleSteps.size()) {
+        return reply_to_secret(req, PuzzleSteps.back().succeeded);
+    }
+
+    const auto& [initial, button, succeeded, failed, verify] = PuzzleSteps[progress];
+    const auto input_step = std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first);
+    if (input_step != StepWithInputs.end()) {
+        char query[sizeof("start=1")];
+        const bool start = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+            std::strcmp(query, "start=1") == 0;
+        portENTER_CRITICAL(&HWPeripherals::srv_mux);
+        if (start) {
+            puzzle_input_both_pots = input_step->second;
+            puzzle_input_open = true;
+        }
+        const bool input_open = puzzle_input_open;
+        portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+
+        if (start || !input_open) {
+            httpd_resp_set_hdr(req, "X-Puzzle-Button", input_open ? "Verify" : button);
+            return reply_to_secret(req, initial);
+        }
+    }
+
+    if (!verify()) {
+        return reply_to_secret(req, failed);
+    }
+
+    const auto err = write_puzzle_progress(progress + 1);
+    if (err == ESP_OK && input_step != StepWithInputs.end()) {
+        portENTER_CRITICAL(&HWPeripherals::srv_mux);
+        puzzle_input_open = false;
+        portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    }
+    return reply_to_secret(req, succeeded, err);
+}
+
 static bool init_server(esp_netif_t*& ap) {
     if (SSID.empty() && !refresh_conn_data()) {
         return false;
@@ -334,7 +440,8 @@ static bool init_server(esp_netif_t*& ap) {
     constexpr httpd_uri_t server_routes[] = {
         {.uri = "/", .method = HTTP_GET, .handler = http_list_drawings, .user_ctx = nullptr},
         {.uri = "/drawing", .method = HTTP_GET, .handler = http_load_next_drawing, .user_ctx = nullptr},
-        {.uri = "/delete", .method = HTTP_POST, .handler = http_delete_drawing, .user_ctx = nullptr}
+        {.uri = "/delete", .method = HTTP_POST, .handler = http_delete_drawing, .user_ctx = nullptr},
+        {.uri = "/secret", .method = HTTP_GET, .handler = http_verify_secret_step, .user_ctx = nullptr}
     };
     for (const auto& route : server_routes) {
         SRV_ERROR_CHECK(httpd_register_uri_handler(server, &route));
@@ -381,6 +488,7 @@ void download_task(void*) {
     ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
 
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
+    puzzle_input_open = false;
     HWPeripherals::server_state = err == ESP_OK ? HWPeripherals::SERVER_OFF : HWPeripherals::SERVER_ERROR;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     vTaskDelete(nullptr);

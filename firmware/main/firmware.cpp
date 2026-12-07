@@ -17,11 +17,13 @@
 #include "ui/message.h"
 #include "ui/list.h"
 #include "ui/multiplayer.h"
+#include "ui/secret_input.h"
 #include "ui/storage_full_alert.hpp"
 #include "ui/ui.h"
 #include "utils/conn_utils.h"
 
 // TODO: disable -Og compiler flag
+// TODO: move all constexpr to a new header called const_map.h
 
 static void init_ui() {
     uint8_t tutorial_on = 1;
@@ -67,6 +69,8 @@ static void init_ui() {
     static UIDownload download;
     static UIBrightnessSetting brightness_setting;
     static UIDebugInfo debug_info;
+    static UIPuzzleInput puzzle_input_right(false);
+    static UIPuzzleInput puzzle_input_both(true);
 
     const bool battery_critical = HWPeripherals::bat_perc_raw >= -0.f && HWPeripherals::bat_perc_raw < 5.f;
     UI::addScreen(battery_critical_alert, battery_critical, {
@@ -103,7 +107,12 @@ static void init_ui() {
                       {0, &menu_list, &menu_list},
                       {1, &menu_list, &menu_list}
                   });
-    UI::addScreen(download, false, {{0, &menu_list, nullptr}});
+    UI::addScreen(download, false, {
+                      {0, &menu_list, &puzzle_input_right},
+                      {1, &menu_list, &puzzle_input_both}
+                  });
+    UI::addScreen(puzzle_input_right, false, {{1, &download, &puzzle_input_both}});
+    UI::addScreen(puzzle_input_both, false, {{0, &download, &puzzle_input_right}});
     UI::addScreen(brightness_setting, false, {{0, &menu_list, nullptr}});
     UI::addScreen(debug_info, false, {{0, &menu_list, nullptr}});
 }
