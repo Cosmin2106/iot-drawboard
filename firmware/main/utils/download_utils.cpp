@@ -8,7 +8,6 @@
 
 #include "driver/gpio.h"
 #include "esp_event.h"
-#include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
@@ -195,6 +194,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     uint8_t progress = 0;
     read_puzzle_progress(progress);
     const auto& step = progress < PuzzleSteps.size() ? PuzzleSteps[progress] : PuzzleSteps.back();
+    const bool show_puzzle_image = progress < PuzzleSteps.size() && std::strcmp(step.initial, "IMG") == 0;
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     const bool input_open = puzzle_input_open;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
@@ -229,11 +229,22 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         </ol>
     </main>
     <p id="puzzle_description">)HTML";
-    html += progress < PuzzleSteps.size() ? puzzle_initial_text(step.initial) : step.succeeded;
+    if (show_puzzle_image) {
+        html += R"(<img alt="Puzzle Image" src="data:image/png;base64,)";
+        if (ESP_OK != httpd_resp_send_chunk(req, html.data(), static_cast<int>(html.size())) ||
+            ESP_OK != httpd_resp_send_chunk(req, PuzzleImage, sizeof(PuzzleImage) - 1)) {
+            return ESP_FAIL;
+        }
+        html = "\">";
+    }
+    else {
+        html += progress < PuzzleSteps.size() ? puzzle_initial_text(step.initial) : step.succeeded;
+    }
     html += R"HTML(</p>
     <button id="puzzle_button" type="button">)HTML";
-    html += input_open && std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
-                ? "Verify"
+    html += input_open &&
+            std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
+                ? (show_puzzle_image ? "Advance" : "Verify")
                 : step.button;
     html += R"HTML(</button>
     <script type="module">
@@ -243,11 +254,20 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         const list = document.getElementById("drawings");
         const stored = document.getElementById("total_drawings");
         const description = document.getElementById("puzzle_description");
+        const puzzleImage = description.querySelector("img");
         const puzzleButton = document.getElementById("puzzle_button");
         puzzleButton.onclick = async () => {
             try {
                 const response = await fetch(puzzleButton.textContent === "Start" ? "/secret?start=1" : "/secret");
-                description.textContent = await response.text();
+                const text = await response.text();
+                if (text === "" && puzzleButton.textContent === "Advance") {
+                    return;
+                }
+                if (text === "IMG" && !puzzleImage) {
+                    location.reload();
+                    return;
+                }
+                description.replaceChildren(text === "IMG" ? puzzleImage : text);
                 puzzleButton.textContent = response.headers.get("X-Puzzle-Button") || puzzleButton.textContent;
             } catch (error) {
                 description.textContent = error.message;
@@ -303,6 +323,12 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
 </body>
 </html>
 )HTML";
+    if (show_puzzle_image) {
+        if (ESP_OK != httpd_resp_send_chunk(req, html.data(), static_cast<int>(html.size()))) {
+            return ESP_FAIL;
+        }
+        return httpd_resp_send_chunk(req, nullptr, 0);
+    }
     return httpd_resp_sendstr(req, html.c_str());
 }
 
@@ -376,6 +402,7 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
     }
 
     const auto& [initial, button, succeeded, failed, verify] = PuzzleSteps[progress];
+    const bool image_mode = std::strcmp(initial, "IMG") == 0;
     const auto input_step = std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first);
     if (input_step != StepWithInputs.end()) {
         char query[sizeof("start=1")];
@@ -390,13 +417,26 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
         portEXIT_CRITICAL(&HWPeripherals::srv_mux);
 
         if (start || !input_open) {
-            httpd_resp_set_hdr(req, "X-Puzzle-Button", input_open ? "Verify" : button);
+            if (image_mode) {
+                image_answer = 0;
+            }
+            httpd_resp_set_hdr(req, "X-Puzzle-Button", input_open ? (image_mode ? "Advance" : "Verify") : button);
             return reply_to_secret(req, puzzle_initial_text(initial));
         }
     }
 
-    if (!verify()) {
+    if (!verify(image_mode ? image_answer : 0)) {
+        if (image_mode) {
+            image_answer = 0;
+        }
         return reply_to_secret(req, failed);
+    }
+
+    if (image_mode) {
+        if (++image_answer < 5) {
+            return reply_to_secret(req, "");
+        }
+        image_answer = 0;
     }
 
     const auto err = write_puzzle_progress(progress + 1);

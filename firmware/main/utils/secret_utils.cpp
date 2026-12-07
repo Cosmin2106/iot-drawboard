@@ -40,7 +40,8 @@ void gen_puzzle_mac() {
     puzzle_mac_res = {ch1, ch2, std::string(puzzle_mac_text)};
 }
 
-bool secret_step0() {
+bool secret_step0(const int step) {
+    (void) step;
     nvs_handle_t handle;
     if (ESP_OK != nvs_open(PUZZLE_NAMESPACE, NVS_READWRITE, &handle)) {
         return false;
@@ -72,14 +73,16 @@ bool secret_step0() {
     return has_drawing;
 }
 
-bool verify_step1() {
+bool verify_step1(const int step) {
+    (void) step;
     portENTER_CRITICAL(&HWPeripherals::hw_mux);
     const bool correct = HWPeripherals::pot_left_perc == 27 && HWPeripherals::pot_right_perc == 58;
     portEXIT_CRITICAL(&HWPeripherals::hw_mux);
     return correct;
 }
 
-bool verify_step2() {
+bool verify_step2(const int step) {
+    (void) step;
     static constexpr char HexDigits[] = "0123456789abcdef";
 
     portENTER_CRITICAL(&HWPeripherals::hw_mux);
@@ -88,6 +91,25 @@ bool verify_step2() {
         static_cast<unsigned>(HWPeripherals::pot_right_perc) < 16 &&
         HexDigits[HWPeripherals::pot_left_perc] == std::get<0>(puzzle_mac_res) &&
         HexDigits[HWPeripherals::pot_right_perc] == std::get<1>(puzzle_mac_res);
+    portEXIT_CRITICAL(&HWPeripherals::hw_mux);
+    return correct;
+}
+
+bool verify_step3(const int step) {
+    bool correct = false;
+    portENTER_CRITICAL(&HWPeripherals::hw_mux);
+    if (step == 0 || step == 3) {
+        correct = 47 <= HWPeripherals::pot_right_perc && HWPeripherals::pot_right_perc <= 53;
+    }
+    else if (step == 1) {
+        correct = 0 <= HWPeripherals::pot_right_perc && HWPeripherals::pot_right_perc <= 3;
+    }
+    else if (step == 2) {
+        correct = 64 <= HWPeripherals::pot_right_perc && HWPeripherals::pot_right_perc <= 70;
+    }
+    else if (step == 4) {
+        correct = 81 <= HWPeripherals::pot_right_perc && HWPeripherals::pot_right_perc <= 87;
+    }
     portEXIT_CRITICAL(&HWPeripherals::hw_mux);
     return correct;
 }
