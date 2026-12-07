@@ -5,6 +5,7 @@
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "nvs_map.h"
+#include "ui/battery_critical_alert.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
@@ -255,6 +256,14 @@ void UI::draw() {
             else {
                 select(1);
             }
+        }
+    }
+    else if (dynamic_cast<UIBatteryCriticalAlert*>(active_screen_) && !change_screens_) {
+        if (current_hw_state_.trigger_left_pressed && !old_hw_state_.trigger_left_pressed) {
+            back();
+        }
+        else if (current_hw_state_.trigger_right_pressed && !old_hw_state_.trigger_right_pressed) {
+            select(current_hw_state_.pot_left_perc <= 50 ? 0 : 1);
         }
     }
     else if (auto* download = dynamic_cast<UIDownload*>(active_screen_)) {

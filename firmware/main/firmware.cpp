@@ -7,6 +7,7 @@
 #include "nvs_map.h"
 #include "driver/gpio.h"
 #include "freertos/task.h"
+#include "ui/battery_critical_alert.h"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
@@ -21,7 +22,6 @@
 #include "utils/conn_utils.h"
 
 // TODO: disable -Og compiler flag
-// TODO: refuse to start if battery is lower than 5%
 
 static void init_ui() {
     uint8_t tutorial_on = 1;
@@ -32,6 +32,7 @@ static void init_ui() {
     }
     refresh_conn_data();
 
+    static UIBatteryCriticalAlert battery_critical_alert;
     static UIList menu_list(
         "MENU",
         {
@@ -67,7 +68,12 @@ static void init_ui() {
     static UIBrightnessSetting brightness_setting;
     static UIDebugInfo debug_info;
 
-    UI::addScreen(menu_list, true, {
+    const bool battery_critical = HWPeripherals::bat_perc_raw >= -0.f && HWPeripherals::bat_perc_raw < 5.f;
+    UI::addScreen(battery_critical_alert, battery_critical, {
+                      {0, &menu_list, &menu_list},
+                      {1, &menu_list, &menu_list}
+                  });
+    UI::addScreen(menu_list, !battery_critical, {
                       {0, nullptr, tutorial_on != 1 ? static_cast<Canvas*>(&drawboard_setup_solo) : &drawboard_info},
                       {1, nullptr, &p2p_host},
                       {2, nullptr, &p2p_join},
@@ -112,6 +118,7 @@ static void update_inputs_task(void*) {
 extern "C" void app_main() {
     ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
     HWPeripherals::init();
+    HWPeripherals::updateInputs();
     init_ui();
     ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 0));
 
