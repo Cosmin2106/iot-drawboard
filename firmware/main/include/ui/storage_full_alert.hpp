@@ -4,7 +4,8 @@
 
 class UIStorageFullAlert : public UIAlert {
 public:
-    UIStorageFullAlert();
+    UIStorageFullAlert() : UIAlert("Storage is full!", "Free", "Cancel") {
+    }
 
     void onLeftSelected() override {
     }

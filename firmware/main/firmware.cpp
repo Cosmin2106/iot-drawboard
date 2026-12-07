@@ -7,7 +7,7 @@
 #include "nvs_map.h"
 #include "driver/gpio.h"
 #include "freertos/task.h"
-#include "ui/battery_critical_alert.h"
+#include "ui/battery_critical_alert.hpp"
 #include "ui/brightness.h"
 #include "ui/debug_info.h"
 #include "ui/download.h"
@@ -17,7 +17,7 @@
 #include "ui/message.h"
 #include "ui/list.h"
 #include "ui/multiplayer.h"
-#include "ui/storage_full_alert.h"
+#include "ui/storage_full_alert.hpp"
 #include "ui/ui.h"
 #include "utils/conn_utils.h"
 

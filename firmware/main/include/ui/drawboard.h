@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "canvas.h"
-#include "storage_full_alert.h"
+#include "storage_full_alert.hpp"
 
 using Drawing = std::array<uint8_t, 1024>;
 

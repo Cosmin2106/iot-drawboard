@@ -164,6 +164,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&amp;display=swap">
     <style>
         body { font-family: "IBM Plex Mono", monospace; }
+        main { height: 100vh; overflow: auto; }
         img { image-rendering: pixelated; }
         img, button { vertical-align: middle; background-color: white; color: black; border-color: black; }
         button:active { background-color: #ff5555ff; color: white; }
@@ -171,14 +172,17 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     </style>
     </head>
 <body>
-    <h1 style="margin-bottom: 0%;"><span style="color: #ff5555ff;">D</span>ownload <span style="color: #ff5555ff;">D</span>rawings</h1>
-    <p>Storage status: <b id="total_drawings">)HTML";
+    <main>
+        <h1 style="margin-bottom: 0%;"><span style="color: #ff5555ff;">D</span>ownload <span style="color: #ff5555ff;">D</span>rawings</h1>
+        <p>Storage status: <b id="total_drawings">)HTML";
     html += std::to_string(total_drawings);
     html += "</b>/";
     html += std::to_string(MaxDrawings);
     html += R"HTML(</p>
-    <ol id="drawings">
-    </ol>
+        <ol id="drawings">
+        </ol>
+    </main>
+    <button type="button">???</button>
     <script type="module">
         const total = )HTML";
     html += std::to_string(total_drawings);
