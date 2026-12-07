@@ -27,6 +27,7 @@ void UIMultiplayer::startServer() {
 
     HWPeripherals::server_state = HWPeripherals::SERVER_INITIALIZING;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
+    drawboard_.resetPeerCursor();
     draw(); // Update intermediate UI text
     static p2p_task_params_t params{};
     params = {

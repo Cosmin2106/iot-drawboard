@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "canvas.h"
@@ -16,8 +17,8 @@ class UIDrawboard : public Canvas {
     std::pair<uint8_t, uint8_t> cursor_{};
     std::pair<uint8_t, uint8_t> cursor_prev_{};
     bool has_previous_cursor_ = false;
-    std::pair<uint8_t, uint8_t> peer_cursor_{};
-    std::pair<uint8_t, uint8_t> peer_cursor_prev_{};
+    std::optional<std::pair<uint8_t, uint8_t>> peer_cursor_;
+    std::optional<std::pair<uint8_t, uint8_t>> peer_cursor_prev_;
     UIStorageFullAlert& alert_;
 
     static uint8_t cursorPosition(const int percentage, const int extent) { return percentage * extent / 100; }
@@ -31,9 +32,17 @@ public:
 
     void updateCursor(const std::pair<uint8_t, uint8_t>& cursor) { cursor_ = cursor; }
 
-    void updatePeerCursor(const uint8_t x, const uint8_t y) { peer_cursor_.first = x, peer_cursor_.second = y; }
+    void updatePeerCursor(const uint8_t x, const uint8_t y) { peer_cursor_.emplace(x, y); }
 
-    void resetStroke() { has_previous_cursor_ = false; }
+    void resetStroke() {
+        has_previous_cursor_ = false;
+        peer_cursor_prev_.reset();
+    }
+
+    void resetPeerCursor() {
+        peer_cursor_.reset();
+        peer_cursor_prev_.reset();
+    }
 
     void draw() override;
 };

@@ -28,7 +28,6 @@ void UIDrawboard::draw() {
 
     if (!has_previous_cursor_) {
         cursor_prev_ = cursor_;
-        peer_cursor_prev_ = peer_cursor_;
         has_previous_cursor_ = true;
     }
 
@@ -39,20 +38,18 @@ void UIDrawboard::draw() {
         request_cursor_change();
     }
     if (is_peer_enabled_) {
-        portENTER_CRITICAL(&HWPeripherals::p2p_mux);
-        const bool first_peer_draw = HWPeripherals::peer_cursor_update_cnt <= 1;
-        portEXIT_CRITICAL(&HWPeripherals::p2p_mux);
-        if (!first_peer_draw) {
-            u8g2_DrawLine(
-                &HWPeripherals::dd,
-                peer_cursor_.first,
-                peer_cursor_.second,
-                peer_cursor_prev_.first,
-                peer_cursor_prev_.second
-            );
+        if (peer_cursor_) {
+            if (peer_cursor_prev_ && peer_cursor_ != peer_cursor_prev_) {
+                u8g2_DrawLine(
+                    &HWPeripherals::dd,
+                    peer_cursor_->first,
+                    peer_cursor_->second,
+                    peer_cursor_prev_->first,
+                    peer_cursor_prev_->second
+                );
+            }
+            peer_cursor_prev_ = peer_cursor_;
         }
-        peer_cursor_prev_ = peer_cursor_;
-
     }
     cursor_prev_ = cursor_;
 
