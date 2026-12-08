@@ -15,7 +15,7 @@ void UISplashScreen::draw() {
     }
     beginDraw();
 
-    u8g2_SetFont(&HWPeripherals::dd, u8g2_font_7x13B_tr);
+    u8g2_SetFont(&HWPeripherals::dd, u8g2_font_6x13_tr);
     u8g2_SetFontPosBaseline(&HWPeripherals::dd);
     const int width = u8g2_GetDisplayWidth(&HWPeripherals::dd);
     const int height = u8g2_GetDisplayHeight(&HWPeripherals::dd);
