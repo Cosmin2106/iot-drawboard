@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "constants.hpp"
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "nvs_map.h"
@@ -54,15 +55,15 @@ void UI::select(const int node_id) {
                 int drawings_count = 0;
                 nvs_iterator_t iterator = nullptr;
                 auto err = nvs_entry_find(DRAWINGS_PARTITION, DRAWINGS_NAMESPACE, NVS_TYPE_BLOB, &iterator);
-                while (err == ESP_OK && drawings_count < MaxDrawings) {
+                while (err == ESP_OK && drawings_count < constants::drawings::MaxDrawings) {
                     drawings_count++;
                     err = nvs_entry_next(&iterator);
                 }
                 nvs_release_iterator(iterator);
                 if (err != ESP_ERR_NVS_NOT_FOUND) {
-                    drawings_count = MaxDrawings;
+                    drawings_count = constants::drawings::MaxDrawings;
                 }
-                if (drawings_count >= MaxDrawings) {
+                if (drawings_count >= constants::drawings::MaxDrawings) {
                     if (const auto* hosts = dynamic_cast<UIHostsList*>(active_screen_)) {
                         hosts->stopServer();
                     }

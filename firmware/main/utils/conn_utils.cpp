@@ -2,6 +2,7 @@
 
 #include <cinttypes>
 
+#include "constants.hpp"
 #include "esp_random.h"
 #include "nvs.h"
 #include "nvs_map.h"
@@ -12,7 +13,7 @@ int err_line = 0;
 int err_code = 0;
 
 bool refresh_conn_data() {
-    char ssid_suffix[SSIDLength - 6];
+    char ssid_suffix[constants::connection::SSIDLength - 6];
     char pwd[11];
     size_t ssid_suffix_size = sizeof(ssid_suffix);
     size_t pwd_size = sizeof(pwd);

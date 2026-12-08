@@ -3,16 +3,12 @@
 #include <algorithm>
 #include <utility>
 
+#include "constants.hpp"
 #include "hw_peripherals.h"
 #include "utils/conn_utils.h"
 #include "utils/multiplayer_utils.h"
 #include "u8g2.h"
 #include "ui/drawboard.h"
-
-static constexpr uint32_t P2PTaskStackSize = 8192;
-static constexpr uint32_t BlinkingTaskStackSize = 1024;
-static constexpr char P2PLoadingMessage[] = "Loading ...";
-static constexpr char P2PStoppingMessage[] = "Stopping ...";
 
 UIMultiplayer::UIMultiplayer(UIDrawboard& target_drawboard, const bool is_hosting) :
     Canvas(true, is_hosting ? "HOSTING" : "JOIN"), drawboard_(target_drawboard), hosting_(is_hosting) {
@@ -36,11 +32,24 @@ void UIMultiplayer::startServer() {
         .is_hosting = hosting_,
         .drawboard_ref = &drawboard_
     };
-    if (pdPASS != xTaskCreate(blinking_task, "blink", BlinkingTaskStackSize, &p2p_task_handle_, 0,
-                              &blink_task_handle_)) {
+    if (pdPASS != xTaskCreate(
+        blinking_task,
+        "blink",
+        constants::multiplayer::BlinkingTaskStackSize,
+        &p2p_task_handle_,
+        0,
+        &blink_task_handle_
+    )) {
         std::abort();
     }
-    if (pdPASS != xTaskCreate(espnow_task, "p2p", P2PTaskStackSize, &params, 2, &p2p_task_handle_)) {
+    if (pdPASS != xTaskCreate(
+        espnow_task,
+        "p2p",
+        constants::multiplayer::P2PTaskStackSize,
+        &params,
+        2,
+        &p2p_task_handle_
+    )) {
         std::abort();
     }
 }
@@ -97,7 +106,7 @@ void UIMultiplayer::draw() {
     switch (state) {
     case HWPeripherals::SERVER_OFF:
     case HWPeripherals::SERVER_INITIALIZING:
-        display_text(P2PLoadingMessage);
+        display_text(constants::multiplayer::P2PLoadingMessage);
         break;
     case HWPeripherals::SERVER_RUNNING: {
         if (hosting_) {
@@ -106,7 +115,7 @@ void UIMultiplayer::draw() {
         break;
     }
     case HWPeripherals::SERVER_STOPPING:
-        display_text(P2PStoppingMessage);
+        display_text(constants::multiplayer::P2PStoppingMessage);
         break;
     default:
         display_text("Error: " + std::to_string(err_line) + "-" + std::to_string(err_code));

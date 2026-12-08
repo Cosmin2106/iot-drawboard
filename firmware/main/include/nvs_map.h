@@ -20,5 +20,3 @@
 #define PUZZLE_PROGRESS_KEY "progress"
 #define PUZZLE_BTN_STEP1_KEY "btn_step1"
 #define PUZZLE_BTN_STEP5_CTR_BEFORE "step5_prev_ctr"
-
-constexpr int MaxDrawings = 420;

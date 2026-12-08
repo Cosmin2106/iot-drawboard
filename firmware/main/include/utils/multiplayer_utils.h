@@ -3,18 +3,12 @@
 #include <array>
 #include <vector>
 
-#include "esp_mac.h"
+#include "constants.hpp"
 #include "esp_now.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "ui/drawboard.h"
-#include "utils/conn_utils.h"
-
-constexpr int ESPNOWChannel = 1;
-constexpr TickType_t AnnounceInterval = pdMS_TO_TICKS(250);
-constexpr TickType_t HostTimeout = pdMS_TO_TICKS(1000);
-constexpr TickType_t HandshakeTimeout = pdMS_TO_TICKS(1000);
 
 enum : uint8_t {
     ANNOUNCE = 1,
@@ -61,7 +55,7 @@ typedef struct {
     UIDrawboard *drawboard_ref;
 } p2p_task_params_t;
 
-typedef std::array<uint8_t, SSIDLength> p2p_host_id_t;
+typedef std::array<uint8_t, constants::connection::SSIDLength> p2p_host_id_t;
 
 typedef struct {
     p2p_host_id_t host_id;

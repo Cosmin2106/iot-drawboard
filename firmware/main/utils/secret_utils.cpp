@@ -9,6 +9,8 @@
 #include "nvs.h"
 #include "nvs_map.h"
 
+std::tuple<char, char, std::string> puzzle_mac_res{};
+
 void gen_puzzle_mac() {
     uint8_t mac_addr[6];
     if (ESP_OK != esp_read_mac(mac_addr, ESP_MAC_EFUSE_FACTORY)) {

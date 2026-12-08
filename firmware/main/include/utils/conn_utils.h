@@ -10,8 +10,6 @@
     } \
 } while (0)
 
-constexpr int SSIDLength = 12;
-
 extern std::string SSID;
 extern std::string PWD;
 extern int err_line;

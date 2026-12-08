@@ -2,16 +2,14 @@
 
 #include <algorithm>
 
+#include "constants.hpp"
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "nvs_map.h"
 #include "u8g2.h"
 
-static constexpr char DWStartMessage[] = "Press \"Select\"\nto start";
-static constexpr char FollowupMessage[] = "Adjust screen\nbrightness";
-
 UIBrightnessSetting::UIBrightnessSetting() :
-    UIPotentiometersStatus("BRIGHT.", DWStartMessage, false, true) {
+    UIPotentiometersStatus("BRIGHT.", constants::brightness::DWStartMessage, false, true) {
 }
 
 void UIBrightnessSetting::startSetting() {
@@ -19,7 +17,7 @@ void UIBrightnessSetting::startSetting() {
         return;
     }
     setting_active_ = true;
-    setMessage(FollowupMessage);
+    setMessage(constants::brightness::FollowupMessage);
     onChangeRight();
 }
 
@@ -29,7 +27,7 @@ void UIBrightnessSetting::stopSetting() {
     }
     saveBrightnessLevel();
     setting_active_ = false;
-    setMessage(DWStartMessage);
+    setMessage(constants::brightness::DWStartMessage);
 }
 
 void UIBrightnessSetting::saveBrightnessLevel() const {

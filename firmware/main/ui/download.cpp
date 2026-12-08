@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "constants.hpp"
 #include "utils/download_utils.h"
 #include "esp_http_server.h"
 #include "esp_netif.h"
@@ -10,11 +11,6 @@
 #include "hw_peripherals.h"
 #include "nvs.h"
 #include "u8g2.h"
-
-static constexpr uint32_t DownloadTaskStackSize = 8192;
-static constexpr char DWStartMessage[] = "Press \"Select\"\nto start hotspot";
-static constexpr char DWLoadingMessage[] = "Loading ...";
-static constexpr char DWStoppingMessage[] = "Stopping ...";
 
 UIDownload::UIDownload() : Canvas(true, "DOWNLOAD") {
 }
@@ -29,7 +25,14 @@ void UIDownload::startServer() {
     HWPeripherals::server_state = HWPeripherals::SERVER_INITIALIZING;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
     draw(); // Update intermediate UI text
-    if (pdPASS != xTaskCreate(download_task, "download", DownloadTaskStackSize, nullptr, 2, &dw_task_handle_)) {
+    if (pdPASS != xTaskCreate(
+        download_task,
+        "download",
+        constants::download::DownloadTaskStackSize,
+        nullptr,
+        2,
+        &dw_task_handle_
+    )) {
         std::abort();
     }
 }
@@ -86,17 +89,17 @@ void UIDownload::draw() {
 
     switch (state) {
     case HWPeripherals::SERVER_OFF: {
-        display_text(DWStartMessage);
+        display_text(constants::download::DWStartMessage);
         break;
     }
     case HWPeripherals::SERVER_INITIALIZING:
-        display_text(DWLoadingMessage);
+        display_text(constants::download::DWLoadingMessage);
         break;
     case HWPeripherals::SERVER_RUNNING:
         display_text("Wi-Fi: " + SSID + "\nPass: " + PWD + "\nURL: http://10.0.0.1");
         break;
     case HWPeripherals::SERVER_STOPPING:
-        display_text(DWStoppingMessage);
+        display_text(constants::download::DWStoppingMessage);
         break;
     default:
         display_text("Error: " + std::to_string(err_line) + "-" + std::to_string(err_code));

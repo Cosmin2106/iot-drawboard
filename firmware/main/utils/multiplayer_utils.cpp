@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "constants.hpp"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
@@ -15,6 +16,8 @@
 #include "hw_peripherals.h"
 #include "driver/gpio.h"
 #include "utils/conn_utils.h"
+
+namespace multiplayer = constants::multiplayer;
 
 static QueueHandle_t espnow_queue = nullptr;
 
@@ -102,7 +105,7 @@ static bool init_espnow(const bool is_hosting) {
     SRV_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     SRV_ERROR_CHECK(esp_wifi_set_mode(is_hosting ? WIFI_MODE_AP : WIFI_MODE_STA));
     SRV_ERROR_CHECK(esp_wifi_start());
-    SRV_ERROR_CHECK(esp_wifi_set_channel(ESPNOWChannel, WIFI_SECOND_CHAN_NONE));
+    SRV_ERROR_CHECK(esp_wifi_set_channel(multiplayer::ESPNOWChannel, WIFI_SECOND_CHAN_NONE));
 
     espnow_queue = xQueueCreate(8, sizeof(espnow_event_t));
     SRV_ERROR_CHECK(espnow_queue == nullptr ? ESP_FAIL : ESP_OK);
@@ -157,12 +160,12 @@ void espnow_task(void* arg) {
 
     xTaskNotifyGive(*blink_task_handle);
 
-    uint8_t announce[SSIDLength + 1] = {ANNOUNCE};
-    std::snprintf(reinterpret_cast<char*>(announce + 1), SSIDLength, "%s", SSID.c_str());
+    uint8_t announce[constants::connection::SSIDLength + 1] = {ANNOUNCE};
+    std::snprintf(reinterpret_cast<char*>(announce + 1), constants::connection::SSIDLength, "%s", SSID.c_str());
     constexpr uint8_t host_accept[] = {ACCEPT};
 
     const auto iface = is_hosting ? WIFI_IF_AP : WIFI_IF_STA;
-    TickType_t last_announce = xTaskGetTickCount() - AnnounceInterval;
+    TickType_t last_announce = xTaskGetTickCount() - multiplayer::AnnounceInterval;
     std::optional<p2p_host_mac_t> pending_mac;
     TickType_t pending_since = 0;
 
@@ -175,24 +178,24 @@ void espnow_task(void* arg) {
         }
 
         const auto now = xTaskGetTickCount();
-        auto wait = AnnounceInterval;
+        auto wait = multiplayer::AnnounceInterval;
 
         if (p2p_state == HWPeripherals::P2P_HOSTING) {
-            if (now - last_announce >= AnnounceInterval) {
+            if (now - last_announce >= multiplayer::AnnounceInterval) {
                 constexpr uint8_t broadcast[ESP_NOW_ETH_ALEN] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
                 send_packet(broadcast, announce, sizeof(announce), iface);
                 last_announce = now;
             }
-            wait = AnnounceInterval - (now - last_announce);
+            wait = multiplayer::AnnounceInterval - (now - last_announce);
         }
         else if (!is_hosting) {
             xSemaphoreTake(hosts_mux, portMAX_DELAY);
             std::erase_if(hosts_list, [now, &wait](const discovered_host_t& host) {
                 const auto age = now - host.last_seen;
-                if (age >= HostTimeout) {
+                if (age >= multiplayer::HostTimeout) {
                     return true;
                 }
-                wait = std::min(wait, HostTimeout - age);
+                wait = std::min(wait, multiplayer::HostTimeout - age);
                 return false;
             });
             xSemaphoreGive(hosts_mux);
@@ -205,7 +208,7 @@ void espnow_task(void* arg) {
 
         bool connected = false;
         const auto received_at = xTaskGetTickCount();
-        if (pending_mac && received_at - pending_since >= HandshakeTimeout) {
+        if (pending_mac && received_at - pending_since >= multiplayer::HandshakeTimeout) {
             pending_mac.reset();
         }
 
@@ -260,7 +263,7 @@ void espnow_task(void* arg) {
             }
             else if (p2p_state == HWPeripherals::P2P_JOINING && packet_type == ANNOUNCE) {
                 p2p_host_id_t host_id{};
-                std::memcpy(host_id.data(), recv.data + 1, SSIDLength);
+                std::memcpy(host_id.data(), recv.data + 1, constants::connection::SSIDLength);
                 xSemaphoreTake(hosts_mux, portMAX_DELAY);
                 if (const auto host = std::ranges::find(hosts_list, host_id, &discovered_host_t::host_id);
                     host != hosts_list.end()) {

@@ -6,6 +6,7 @@
 #include <cstring>
 #include <memory>
 
+#include "constants.hpp"
 #include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -39,7 +40,7 @@ static esp_err_t http_load_next_drawing(httpd_req_t* req) {
     int drawings_count = 0;
     if (
         const auto [ptr, ec] = std::from_chars(count, count + std::strlen(count), drawings_count);
-        ec != std::errc{} || *ptr != '\0' || drawings_count < 1 || drawings_count > MaxDrawings
+        ec != std::errc{} || *ptr != '\0' || drawings_count < 1 || drawings_count > constants::drawings::MaxDrawings
     ) {
         ESP_ERROR_CHECK(gpio_set_level(LED_PIN, 1));
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid drawing count");
@@ -193,7 +194,9 @@ static const char* puzzle_initial_text(const char* initial) {
 static esp_err_t http_list_drawings(httpd_req_t* req) {
     uint8_t progress = 0;
     read_puzzle_progress(progress);
-    const auto* step = progress < PuzzleSteps.size() ? &PuzzleSteps[progress] : nullptr;
+    const auto* step = progress < constants::puzzle::PuzzleSteps.size()
+                           ? &constants::puzzle::PuzzleSteps[progress]
+                           : nullptr;
     const bool show_puzzle_image = step && std::strcmp(step->initial, "IMG") == 0;
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     const bool input_open = puzzle_input_open;
@@ -225,7 +228,7 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         <p>Storage status: <b id="total_drawings">)HTML";
     html += std::to_string(total_drawings);
     html += "</b>/";
-    html += std::to_string(MaxDrawings);
+    html += std::to_string(constants::drawings::MaxDrawings);
     html += R"HTML(</p>
         <ol id="drawings">
         </ol>
@@ -236,7 +239,11 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         if (show_puzzle_image) {
             html += R"(<img alt="Puzzle Image" src="data:image/png;base64,)";
             if (ESP_OK != httpd_resp_send_chunk(req, html.data(), static_cast<int>(html.size())) ||
-                ESP_OK != httpd_resp_send_chunk(req, PuzzleImage, sizeof(PuzzleImage) - 1)) {
+                ESP_OK != httpd_resp_send_chunk(
+                    req,
+                    constants::puzzle::PuzzleImage,
+                    sizeof(constants::puzzle::PuzzleImage) - 1
+                )) {
                 return ESP_FAIL;
             }
             html = "\">";
@@ -247,7 +254,8 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
         html += R"HTML(</p>
     <button id="puzzle_button" type="button">)HTML";
         html += input_open &&
-                std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
+                std::ranges::find(constants::puzzle::StepWithInputs, progress, &std::pair<int, bool>::first) !=
+                constants::puzzle::StepWithInputs.end()
                     ? (show_puzzle_image ? "Advance" : "Verify")
                     : step->button;
         html += "</button>";
@@ -414,14 +422,18 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
     if (const auto err = read_puzzle_progress(progress); err != ESP_OK) {
         return reply_to_secret(req, nullptr, err);
     }
-    if (progress >= PuzzleSteps.size()) {
-        return reply_to_secret(req, PuzzleSteps.back().succeeded);
+    if (progress >= constants::puzzle::PuzzleSteps.size()) {
+        return reply_to_secret(req, constants::puzzle::PuzzleSteps.back().succeeded);
     }
 
-    const auto& [initial, button, succeeded, failed, verify] = PuzzleSteps[progress];
+    const auto& [initial, button, succeeded, failed, verify] = constants::puzzle::PuzzleSteps[progress];
     const bool image_mode = std::strcmp(initial, "IMG") == 0;
-    const auto input_step = std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first);
-    if (input_step != StepWithInputs.end()) {
+    const auto input_step = std::ranges::find(
+        constants::puzzle::StepWithInputs,
+        progress,
+        &std::pair<int, bool>::first
+    );
+    if (input_step != constants::puzzle::StepWithInputs.end()) {
         char query[sizeof("start=1")];
         const bool start = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
             std::strcmp(query, "start=1") == 0;
@@ -465,7 +477,7 @@ static esp_err_t http_verify_secret_step(httpd_req_t* req) {
     }
 
     const auto err = write_puzzle_progress(progress + 1);
-    if (err == ESP_OK && input_step != StepWithInputs.end()) {
+    if (err == ESP_OK && input_step != constants::puzzle::StepWithInputs.end()) {
         portENTER_CRITICAL(&HWPeripherals::srv_mux);
         puzzle_input_open = false;
         portEXIT_CRITICAL(&HWPeripherals::srv_mux);

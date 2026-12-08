@@ -23,7 +23,6 @@
 #include "utils/conn_utils.h"
 
 // TODO: disable -Og compiler flag
-// TODO: move all constexpr to a new header called const_map.h
 
 static void init_ui() {
     uint8_t tutorial_on = 1;
