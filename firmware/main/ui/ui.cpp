@@ -18,6 +18,7 @@
 #include "ui/list.h"
 #include "ui/multiplayer.h"
 #include "ui/secret_input.h"
+#include "ui/splash_screen.h"
 #include "utils/secret_utils.h"
 
 UI::tracked_hw_state_t UI::current_hw_state_{
@@ -69,6 +70,9 @@ void UI::select(const int node_id) {
                     }
                     else if (const auto* multiplayer = dynamic_cast<UIMultiplayer*>(active_screen_)) {
                         multiplayer->stopServer();
+                    }
+                    else if (const auto* setup = dynamic_cast<UIDrawboardSetup*>(active_screen_)) {
+                        setup->stopServer();
                     }
                     setActiveScreen(next_drawboard->getAlertRef());
                     return;
@@ -311,5 +315,17 @@ void UI::draw() {
             back();
         }
     }
+    else if (dynamic_cast<UISplashScreen*>(active_screen_)) {
+        static TickType_t shown_at = 0;
+        if (change_screens_) {
+            lazyDraw();
+            shown_at = xTaskGetTickCount();
+            return;
+        }
+        if (xTaskGetTickCount() - shown_at >= pdMS_TO_TICKS(1500)) {
+            select(0);
+        }
+    }
+
     lazyDraw();
 }

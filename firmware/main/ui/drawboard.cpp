@@ -34,7 +34,7 @@ void UIDrawboard::draw() {
     std::memcpy(u8g2_GetBufferPtr(&HWPeripherals::dd), drawing->data(), drawing->size());
 
     u8g2_DrawLine(&HWPeripherals::dd, cursor_.first, cursor_.second, cursor_prev_.first, cursor_prev_.second);
-    if (cursor_ != cursor_prev_) {
+    if (is_peer_enabled_ && cursor_ != cursor_prev_) {
         request_cursor_change();
     }
     if (is_peer_enabled_) {

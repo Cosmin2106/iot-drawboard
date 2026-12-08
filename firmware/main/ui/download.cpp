@@ -1,16 +1,15 @@
 #include "ui/download.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string_view>
 
 #include "constants.hpp"
 #include "utils/download_utils.h"
-#include "esp_http_server.h"
-#include "esp_netif.h"
 #include "freertos/task.h"
 #include "hw_peripherals.h"
-#include "nvs.h"
 #include "u8g2.h"
+#include "utils/conn_utils.h"
 
 UIDownload::UIDownload() : Canvas(true, "DOWNLOAD") {
 }

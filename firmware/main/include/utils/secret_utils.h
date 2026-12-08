@@ -4,8 +4,6 @@
 #include <string>
 #include <tuple>
 
-#define PUZZLE_OWNER "Cosmin"
-
 inline bool puzzle_input_open = false;
 inline bool puzzle_input_both_pots = true;
 inline int image_answer = 0;

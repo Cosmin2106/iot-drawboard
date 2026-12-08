@@ -1,7 +1,6 @@
 #include "utils/download_utils.h"
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <cstring>
 #include <memory>
@@ -9,6 +8,7 @@
 #include "constants.hpp"
 #include "driver/gpio.h"
 #include "esp_event.h"
+#include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_wifi_default.h"
@@ -19,6 +19,7 @@
 #include "nvs.h"
 #include "nvs_map.h"
 #include "png.h"
+#include "utils/conn_utils.h"
 #include "utils/secret_utils.h"
 
 static int loaded_drawings = 0;

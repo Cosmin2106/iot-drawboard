@@ -2,8 +2,6 @@
 
 #include <string>
 
-#include "freertos/FreeRTOS.h"
-
 class Canvas {
     bool focused_ = false;
 

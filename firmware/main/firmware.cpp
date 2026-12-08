@@ -1,5 +1,8 @@
 #include <cstdlib>
+#include <string>
 
+#include "constants.hpp"
+#include "esp_random.h"
 #include "freertos/FreeRTOS.h"
 #include "hal_extensions.h"
 #include "hw_peripherals.h"
@@ -18,11 +21,10 @@
 #include "ui/list.h"
 #include "ui/multiplayer.h"
 #include "ui/secret_input.h"
+#include "ui/splash_screen.h"
 #include "ui/storage_full_alert.hpp"
 #include "ui/ui.h"
 #include "utils/conn_utils.h"
-
-// TODO: disable -Og compiler flag
 
 static void init_ui() {
     uint8_t tutorial_on = 1;
@@ -31,9 +33,20 @@ static void init_ui() {
         ESP_ERROR_CHECK(nvs_get_u8(read_handle, TUTORIAL_KEY1, &tutorial_on));
         nvs_close(read_handle);
     }
+
+    uint8_t puzzle_progress = 0;
+    if (ESP_OK == nvs_open(PUZZLE_NAMESPACE, NVS_READONLY, &read_handle)) {
+        nvs_get_u8(read_handle, PUZZLE_PROGRESS_KEY, &puzzle_progress);
+        nvs_close(read_handle);
+    }
+    const bool challenge_done = puzzle_progress >= constants::puzzle::PuzzleSteps.size();
+
     refresh_conn_data();
 
     static UIBatteryCriticalAlert battery_critical_alert;
+    static UISplashScreen splash_screen(
+        std::string(constants::puzzle::Greetings[esp_random() % constants::puzzle::Greetings.size()]) + ",\n"
+        DEVICE_OWNER);
     static UIList menu_list(
         "MENU",
         {
@@ -76,7 +89,8 @@ static void init_ui() {
                       {0, &menu_list, &menu_list},
                       {1, &menu_list, &menu_list}
                   });
-    UI::addScreen(menu_list, !battery_critical, {
+    UI::addScreen(splash_screen, !battery_critical && challenge_done, {{0, nullptr, &menu_list}});
+    UI::addScreen(menu_list, !battery_critical && !challenge_done, {
                       {0, nullptr, tutorial_on != 1 ? static_cast<Canvas*>(&drawboard_setup_solo) : &drawboard_info},
                       {1, nullptr, &p2p_host},
                       {2, nullptr, &p2p_join},
