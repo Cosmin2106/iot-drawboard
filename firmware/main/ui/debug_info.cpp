@@ -41,7 +41,7 @@ void UIDebugInfo::draw() {
     std::snprintf(
         battery_text,
         sizeof(battery_text),
-        "Battery: %.6g%%  %.6gV",
+        "Battery: %.1f%%  %.1fV",
         static_cast<double>(battery_percent), static_cast<double>(battery_voltage)
     );
     std::snprintf(
