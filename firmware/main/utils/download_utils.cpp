@@ -193,8 +193,8 @@ static const char* puzzle_initial_text(const char* initial) {
 static esp_err_t http_list_drawings(httpd_req_t* req) {
     uint8_t progress = 0;
     read_puzzle_progress(progress);
-    const auto& step = progress < PuzzleSteps.size() ? PuzzleSteps[progress] : PuzzleSteps.back();
-    const bool show_puzzle_image = progress < PuzzleSteps.size() && std::strcmp(step.initial, "IMG") == 0;
+    const auto* step = progress < PuzzleSteps.size() ? &PuzzleSteps[progress] : nullptr;
+    const bool show_puzzle_image = step && std::strcmp(step->initial, "IMG") == 0;
     portENTER_CRITICAL(&HWPeripherals::srv_mux);
     const bool input_open = puzzle_input_open;
     portEXIT_CRITICAL(&HWPeripherals::srv_mux);
@@ -229,32 +229,39 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
     html += R"HTML(</p>
         <ol id="drawings">
         </ol>
-    </main>
+    </main>)HTML";
+    if (step) {
+        html += R"HTML(
     <p id="puzzle_description">)HTML";
-    if (show_puzzle_image) {
-        html += R"(<img alt="Puzzle Image" src="data:image/png;base64,)";
-        if (ESP_OK != httpd_resp_send_chunk(req, html.data(), static_cast<int>(html.size())) ||
-            ESP_OK != httpd_resp_send_chunk(req, PuzzleImage, sizeof(PuzzleImage) - 1)) {
-            return ESP_FAIL;
+        if (show_puzzle_image) {
+            html += R"(<img alt="Puzzle Image" src="data:image/png;base64,)";
+            if (ESP_OK != httpd_resp_send_chunk(req, html.data(), static_cast<int>(html.size())) ||
+                ESP_OK != httpd_resp_send_chunk(req, PuzzleImage, sizeof(PuzzleImage) - 1)) {
+                return ESP_FAIL;
+            }
+            html = "\">";
         }
-        html = "\">";
-    }
-    else {
-        html += progress < PuzzleSteps.size() ? puzzle_initial_text(step.initial) : step.succeeded;
-    }
-    html += R"HTML(</p>
+        else {
+            html += puzzle_initial_text(step->initial);
+        }
+        html += R"HTML(</p>
     <button id="puzzle_button" type="button">)HTML";
-    html += input_open &&
-            std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
-                ? (show_puzzle_image ? "Advance" : "Verify")
-                : step.button;
-    html += R"HTML(</button>
+        html += input_open &&
+                std::ranges::find(StepWithInputs, progress, &std::pair<int, bool>::first) != StepWithInputs.end()
+                    ? (show_puzzle_image ? "Advance" : "Verify")
+                    : step->button;
+        html += "</button>";
+    }
+    html += R"HTML(
     <script type="module">
         const total = )HTML";
     html += std::to_string(total_drawings);
     html += R"HTML(;
         const list = document.getElementById("drawings");
         const stored = document.getElementById("total_drawings");
+)HTML";
+    if (step) {
+        html += R"HTML(
         const description = document.getElementById("puzzle_description");
         const puzzleImage = description.querySelector("img");
         const puzzleButton = document.getElementById("puzzle_button");
@@ -280,6 +287,9 @@ static esp_err_t http_list_drawings(httpd_req_t* req) {
                 description.textContent = error.message;
             }
         };
+)HTML";
+    }
+    html += R"HTML(
         for (let i = 0; i < total; ++i) {
             try {
                 const response = await fetch(`/drawing?count=${total}`);
